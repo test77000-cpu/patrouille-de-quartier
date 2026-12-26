@@ -1,14 +1,15 @@
-// TOUS LES MODÈLES 3D DU JEU SONT ICI.
-// Pour les refaire dans Blender : exporter en .glb et renvoyer un THREE.Group
-// qui respecte ces règles :
+// TOUS LES OBJETS 3D DU JEU SONT CRÉÉS ICI.
+// Chaque fonction renvoie le modèle Blender (dossier modeles/, chargé par blender.js) ou, si les fichiers
+// manquent, une version simple construite avec des formes de base. Règles communes :
 //   - 1 unité = 1 mètre, origine au sol, au centre du modèle ;
 //   - le modèle regarde vers +Z (dans Blender : vers -Y) ;
 //   - pour un personnage, userData.os contient les articulations animées :
 //     corps, tete, brasG, brasD, coudeG, coudeD, jambeG, jambeD, genouG, genouD, mainG, mainD.
 import * as THREE from 'three';
+import * as B from './blender.js';
 
 const cacheMat = {};
-export const mat = c => cacheMat[c] ??= new THREE.MeshLambertMaterial({ color: c });
+export const mat = c => cacheMat[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: .88 });
 
 const cacheGeo = {};
 /** Boîte aux arêtes adoucies, centrée. */
@@ -41,7 +42,7 @@ export function texteTexture(texte, fond, encre, l = 512, h = 128) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return tex;
 }
 const pancarte = (texte, fond, encre, l, h) => new THREE.Mesh(new THREE.PlaneGeometry(l, h),
-  new THREE.MeshLambertMaterial({ map: texteTexture(texte, fond, encre, 512, Math.round(512 * h / l)) }));
+  new THREE.MeshStandardMaterial({ roughness: .6, map: texteTexture(texte, fond, encre, 512, Math.round(512 * h / l)) }));
 
 /* ---------- Personnages ---------- */
 function personnage({ peau, haut, manches = haut, bas, chaussures, cheveux, courtes = false }) {
@@ -77,7 +78,8 @@ function personnage({ peau, haut, manches = haut, bas, chaussures, cheveux, cour
 }
 
 /** chef = le joueur (képi) ; sinon collègue (calot). */
-export function creerGendarme({ peau = '#e2b08e', cheveux = '#3a2a20', chef = false, chignon = false } = {}) {
+export function creerGendarme({ peau = '#e2b08e', cheveux = '#3a2a20', chef = false, chignon = false, modele } = {}) {
+  if (B.pret) return B.personnage(modele, .13);
   const g = personnage({ peau, cheveux, haut: '#86b7e0', bas: '#16224a', chaussures: '#12131a', courtes: true });
   const { corps, tete, jambeG, jambeD, genouG, genouD } = g.userData.os;
   // Gilet, marquage dorsal, ceinturon
@@ -106,7 +108,8 @@ export function creerGendarme({ peau = '#e2b08e', cheveux = '#3a2a20', chef = fa
   return g;
 }
 
-export function creerHabitant({ peau, cheveux, haut, bas, chaussures, coiffure, detail }) {
+export function creerHabitant({ peau, cheveux, haut, bas, chaussures, coiffure, detail, modele }) {
+  if (B.pret) return B.personnage(modele);
   const g = personnage({ peau, cheveux, haut, bas, chaussures }), { corps, tete } = g.userData.os;
   if (coiffure === 'longs') {
     piece(tete, ronde(.31, .17, .3, .08), cheveux, 0, .27, -.025);
@@ -144,7 +147,8 @@ function facade(mur, menuiserie, graine) {
   return c;
 }
 /** Immeuble l×p (x×z), n étages de 3 m. La face d'entrée est orientée vers +Z. */
-export function creerImmeuble({ l, p, n, mur, accent, nom, graine = 7, balcons = true }) {
+export function creerImmeuble({ l, p, n, mur, accent, nom, graine = 7, balcons = true, loin = false }) {
+  if (B.pret) return loin ? immeubleLointain({ l, p, n, mur, accent }) : immeubleModules({ l, p, n, mur, accent, nom, graine });
   const g = new THREE.Group(), h = n * 3, rdc = 3.4, img = facade(mur, '#f4f1ea', graine * 7919);
   const face = larg => {
     const t = new THREE.CanvasTexture(img); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
@@ -171,7 +175,41 @@ export function creerImmeuble({ l, p, n, mur, accent, nom, graine = 7, balcons =
   }
   return g;
 }
+/** Immeuble assemblé à partir des modules Blender : une baie de 3 m par fenêtre, balcons, rez-de-chaussée et hall. */
+function immeubleModules({ l, p, n, mur, accent, nom, graine }) {
+  const g = new THREE.Group(), rdc = 3.4, h = n * 3, T = { mur, accent }, M = {}, y = new THREE.Vector3(0, 1, 0); let r = graine * 7919;
+  const alea = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  const met = (nomBaie, x, e, z, a) => (M[nomBaie] ??= []).push(new THREE.Matrix4().makeRotationAxis(y, a).setPosition(x, e, z));
+  for (const [larg, prof, a] of [[l, p, 0], [p, l, Math.PI / 2], [l, p, Math.PI], [p, l, -Math.PI / 2]]) {
+    const nb = Math.round(larg / 3), s = Math.sin(a), c = Math.cos(a);
+    for (let i = 0; i < nb; i++) {
+      const u = (i + .5) * larg / nb - larg / 2, v = prof / 2, x = u * c + v * s, z = -u * s + v * c;
+      met('baie_rdc', x, 0, z, a);
+      for (let e = 0; e < n; e++) { const t = alea(); met(a === 0 && i % 3 === 1 ? 'baie_balcon' : t < .34 ? 'baie1' : t < .58 ? 'baie2' : t < .84 ? 'baie3' : t < .94 ? 'baie4' : 'baie5', x, rdc + e * 3, z, a); }
+    }
+  }
+  for (const [k, m] of Object.entries(M)) g.add(B.serie(k, m, T, k === 'baie_balcon'));
+  piece(g, boite(l - .5, rdc + h, p - .5), '#2a3038', 0, (rdc + h) / 2, 0);
+  piece(g, boite(l + .3, .5, p + .3), '#e6e1d7', 0, rdc + h + .2, 0); piece(g, boite(l - .3, .1, p - .3), '#6f7278', 0, rdc + h + .46, 0);
+  piece(g, boite(4, 2.4, 3.4), '#c9c5bc', l * .18, rdc + h + 1.5, 0); piece(g, cyl(.05, .05, 4, 8), '#555', -l * .25, rdc + h + 2.3, 0);
+  for (const x of [-.32, .05, .36]) piece(g, boite(1.1, .9, 1.1), '#aeb3b9', l * x, rdc + h + .9, -p * .2);
+  const hall = B.copie('hall', T); hall.position.z = p / 2; g.add(hall);
+  if (nom) { const s = pancarte(nom, '#0f1d45', '#ffffff', 3.4, .5); s.position.set(0, 3.42, p / 2 + 1.78); g.add(s); piece(g, boite(3.5, .58, .06), '#0f1d45', 0, 3.42, p / 2 + 1.74); }
+  return g;
+}
+/** Immeuble du décor lointain : simple volume habillé de la façade photographiée dans Blender. */
+function immeubleLointain({ l, p, n, mur, accent }) {
+  const g = new THREE.Group(), h = n * 3, rdc = 3.4, face = L => new THREE.MeshStandardMaterial({ map: B.texture('facade', L / 12, n / 4), color: mur, roughness: .9 }), a = face(l), b = face(p), t = mat('#6f7278');
+  piece(g, boite(l, h, p), mur, 0, rdc + h / 2, 0).material = [b, b, t, t, a, a];
+  piece(g, boite(l + .1, rdc, p + .1), accent, 0, rdc / 2, 0); piece(g, boite(l + .4, .5, p + .4), '#e6e1d7', 0, rdc + h + .1, 0); piece(g, boite(4, 2.4, 3.4), '#c9c5bc', l * .18, rdc + h + 1.5, 0);
+  return g;
+}
 export function creerCommerces(enseignes) {
+  if (B.pret) {
+    const g = new THREE.Group(), l = enseignes.length * 7;
+    enseignes.forEach(([t, c], i) => { const b = B.copie('boutique', { enseigne: c, store: c }), s = pancarte(t, c, '#ffffff', 5.4, .7); b.position.set((i + .5) * 7 - l / 2, 0, 5); s.position.set(0, 3.6, .195); b.add(s); g.add(b); });
+    return g;
+  }
   const g = new THREE.Group(), l = enseignes.length * 7;
   piece(g, boite(l, 4.6, 10), '#efe6d6', 0, 2.3, 0); piece(g, boite(l + .6, .4, 10.6), '#8d8f94', 0, 4.75, 0);
   enseignes.forEach(([t, c], i) => {
@@ -186,12 +224,14 @@ export function creerCommerces(enseignes) {
 
 /* ---------- Mobilier urbain ---------- */
 export function creerArbre(e = 1) {
+  if (B.pret) { const a = B.copie(e * 100 % 2 < 1 ? 'arbre1' : 'arbre2'); a.scale.setScalar(e * 1.12); return a; }
   const g = new THREE.Group(); piece(g, cyl(.13, .2, 2.4, 9), '#7b563c', 0, 1.2, 0);
   const s = new THREE.IcosahedronGeometry(1, 1), F = c => cacheMat['f' + c] ??= new THREE.MeshLambertMaterial({ color: c, flatShading: true });
   for (const [x, y, z, r, c] of [[0, 3.3, 0, 1.5, '#4f9a4b'], [.85, 2.8, .4, 1, '#5fae55'], [-.8, 2.95, -.3, 1.05, '#448a45'], [.1, 4.3, -.1, 1, '#6bbb5d']]) piece(g, s, F(c), x, y, z).scale.setScalar(r);
   g.scale.setScalar(e); return g;
 }
 export function creerBanc() {
+  if (B.pret) return B.copie('banc');
   const g = new THREE.Group();
   for (const z of [-.18, 0, .18]) piece(g, boite(2, .06, .15), '#b9743f', 0, .47, z);
   for (const y of [.72, .9]) piece(g, boite(2, .14, .05), '#b9743f', 0, y, -.29);
@@ -199,14 +239,26 @@ export function creerBanc() {
   return g;
 }
 export function creerLampadaire() {
+  if (B.pret) return B.copie('lampadaire');
   const g = new THREE.Group(); piece(g, cyl(.06, .1, 5.4, 10), '#2d3a4d', 0, 2.7, 0);
   piece(g, boite(.1, .1, 1.2), '#2d3a4d', 0, 5.4, .5); piece(g, boite(.26, .1, .6), '#fff3cf', 0, 5.34, 1); return g;
 }
 export function creerJardiniere() {
+  if (B.pret) {
+    const g = B.copie('jardiniere'), a = B.copie('arbre2'); a.position.y = .55; a.scale.setScalar(.9); g.add(a);
+    for (const [x, z, t] of [[-.75, .7, 0], [.75, -.65, 2], [.7, .75, 4]]) { const b = B.copie('buisson'); b.position.set(x, .6, z); b.rotation.y = t; b.scale.setScalar(.85); g.add(b); }
+    return g;
+  }
   const g = new THREE.Group(); piece(g, boite(3, .7, 3), '#d9d2c4', 0, .35, 0); piece(g, boite(2.6, .1, 2.6), '#6b4c35', 0, .7, 0);
   const a = creerArbre(.95); a.position.y = .6; g.add(a); return g;
 }
+let verreFonce;
 export function creerVoiture(c, gendarmerie = false) {
+  if (B.pret) {
+    const g = new THREE.Group(), T = { carrosserie: c, verre: verreFonce ??= new THREE.MeshStandardMaterial({ color: '#141b22', roughness: .06, metalness: .4, transparent: true, opacity: .86, side: THREE.DoubleSide }) };
+    for (const n of ['voiture', 'voiture_vitres_av', ...gendarmerie ? ['voiture_gyro'] : []]) { const o = B.copie(n, T); o.position.z = .165; g.add(o); }
+    g.scale.setScalar(.94); return g;
+  }
   const g = new THREE.Group();
   piece(g, ronde(1.8, .7, 4.2, .16), c, 0, .68, 0); piece(g, ronde(1.56, .66, 2.2, .18), '#22303f', 0, 1.25, -.2); piece(g, ronde(1.5, .1, 1.7, .04), c, 0, 1.56, -.2);
   for (const x of [-.82, .82]) for (const z of [-1.3, 1.3]) { const r = piece(g, cyl(.35, .35, .26, 20), '#15161b', x, .35, z); r.rotation.z = Math.PI / 2; const j = piece(g, cyl(.18, .18, .28, 12), '#c9ced6', x, .35, z); j.rotation.z = Math.PI / 2; }
@@ -221,6 +273,7 @@ export function creerVoiture(c, gendarmerie = false) {
 }
 /** Voiture vitrée, vitres avant baissées. Sièges avant à x = +/-0,4 (conducteur à gauche, donc +X), z = 0. */
 export function creerVoitureOccupee(c) {
+  if (B.pret) { const g = B.copie('voiture', { carrosserie: c }); g.traverse(o => { if (o.material?.name === 'verre') o.renderOrder = 2; }); return g; }
   const g = new THREE.Group(), verre = new THREE.MeshLambertMaterial({ color: '#a9d3ea', transparent: true, opacity: .28, depthWrite: false });
   const vitre = (l, h, p, x, y, z) => { const v = piece(g, boite(l, h, p), verre, x, y, z); v.castShadow = false; return v; };
   piece(g, ronde(1.8, .7, 4.65, .16), c, 0, .68, -.175);
@@ -242,6 +295,7 @@ export function creerVoitureOccupee(c) {
   return g;
 }
 export function creerJeux() {
+  if (B.pret) return B.copie('jeux');
   const g = new THREE.Group();
   piece(g, cyl(5.2, 5.2, .06, 40), '#e0906a', 0, .03, 0);
   for (const x of [-.8, .8]) for (const z of [-.8, .8]) piece(g, boite(.12, 2.6, .12), '#2f6fb7', x - 1.6, 1.3, z);
@@ -251,6 +305,7 @@ export function creerJeux() {
   return g;
 }
 export function creerTerrain() {
+  if (B.pret) return B.copie('terrain');
   const g = new THREE.Group(); piece(g, boite(16, .05, 11), '#3f7f9e', 0, .025, 0);
   const L = (l, p, x, z) => piece(g, boite(l, .02, p), '#fff', x, .055, z);
   L(15, .1, 0, 5); L(15, .1, 0, -5); L(.1, 10, 7.5, 0); L(.1, 10, -7.5, 0); L(.1, 10, 0, 0);
@@ -260,3 +315,4 @@ export function creerTerrain() {
   }
   return g;
 }
+export function creerPoubelle() { return B.pret ? B.copie('poubelle') : piece(new THREE.Group(), cyl(.22, .19, .88), '#2c5a45', 0, .44, 0).parent; }

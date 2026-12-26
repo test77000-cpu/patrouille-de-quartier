@@ -34,7 +34,28 @@ Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder.
 
 ## Fichiers
 
-- `js/modeles.js` : tous les modèles 3D, avec les règles à suivre pour les remplacer par des modèles Blender
+- `js/modeles.js` : création de tous les objets 3D (modèles Blender, ou versions simples si les fichiers manquent)
+- `js/blender.js` : chargement des modèles et pilotage des squelettes
 - `js/monde.js` : le quartier, les obstacles, les portes et les habitants
 - `js/jeu.js` : déplacements, collègues, caméra et contrôle d'identité
+- `modeles/` : personnages, décor (`.glb`) et textures exportés de Blender
+- `blender/` : scripts qui fabriquent ces modèles
 - `lib/` : Three.js 0.170.0 (licence MIT)
+
+## Refaire les modèles dans Blender
+
+Il faut Blender 5.2 (module Python `bpy`, plus `numpy` et `pillow`), l'extension [MPFB](https://github.com/makehumancommunity/mpfb2) 2.0.18 et les données de MakeHuman 1.1 (paquet Ubuntu `makehuman-data`).
+
+```
+export MPFB_EXTENSIONS=...   # dossier contenant user_default/mpfb (le dossier src/mpfb de MPFB)
+export MAKEHUMAN_DATA=...    # dossier data de MakeHuman
+python blender/preparer.py "$MAKEHUMAN_DATA"
+python blender/personnages.py chef   # ou collegue_d, collegue_g, immeuble, place, conducteur, passager
+python blender/decor.py
+```
+
+Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles/` et les `.webp` dans `modeles/textures/`. L'apparence des personnages (âge, carrure, visage, coiffure, tenue) se règle dans `SPECS`, à la fin de `personnages.py`.
+
+## Crédits
+
+Corps, visages, cheveux, vêtements et chaussures : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.

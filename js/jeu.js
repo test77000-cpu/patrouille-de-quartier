@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { creerGendarme, creerHabitant, creerPetiteCarte } from './modeles.js';
+import * as Blender from './blender.js';
 import { creerMonde, creerVoitureControlee, VOITURE, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
 
 const $ = id => document.getElementById(id);
@@ -15,25 +16,39 @@ let rendu;
 try { rendu = new THREE.WebGLRenderer({ canvas: $('vue'), antialias: true }); }
 catch (e) { $('charge').textContent = 'La 3D (WebGL) est désactivée dans ce navigateur'; throw e; }
 rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+rendu.toneMapping = THREE.NeutralToneMapping;
 
 await Promise.race([document.fonts?.load('800 40px "Barlow Condensed"').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+
+await Blender.charger(k => { $('charge').textContent = `Chargement du quartier : ${Math.round(k * 100)} %`; });
 
 /* ---------- Scène ---------- */
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#bfe2f3', 55, 190);
 const camera = new THREE.PerspectiveCamera(62, 1, .1, 420);
-const ciel = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-  vertexShader: 'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'varying float h;void main(){gl_FragColor=vec4(mix(vec3(.75,.89,.95),vec3(.22,.56,.86),smoothstep(0.,.55,h)),1.);}' })); scene.add(ciel);
-const lumieres = s => { const h = new THREE.HemisphereLight('#dcefff', '#a89f7c', 1.75), d = new THREE.DirectionalLight('#fff0d2', 2.5); s.add(h, d, d.target); return d; };
-const soleil = lumieres(scene); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048);
+const SOLEIL = new THREE.Vector3(30, 62, 30).normalize(), SOLEIL_MENU = new THREE.Vector3(26, 50, -48).normalize() /* visages éclairés */, temps = { value: 0 };
+const ciel = new THREE.Mesh(new THREE.SphereGeometry(380, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { soleil: { value: SOLEIL }, temps },
+  vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `varying vec3 d;uniform vec3 soleil;uniform float temps;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    float f(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}
+    void main(){vec3 v=normalize(d);float y=max(v.y,0.);vec3 c=mix(vec3(.78,.89,.95),vec3(.20,.47,.80),pow(smoothstep(0.,.75,y),.62));
+      float s=max(dot(v,soleil),0.);c+=vec3(1.,.86,.6)*(pow(s,900.)*1.5+pow(s,24.)*.18);
+      if(y>.02){vec2 p=v.xz/(y+.12)*1.5+temps*.004;float q=f(p),o=smoothstep(.48,.78,q)*smoothstep(.02,.22,y);float l=smoothstep(.0,.35,f(p+soleil.xz*.18)-q+.2);c=mix(c,mix(vec3(1.),vec3(.76,.82,.89),l),o*.92);}
+      gl_FragColor=vec4(c,1.);}` })); scene.add(ciel);
+/** Le ciel éclaire toute la scène (reflets sur les vitres, la carrosserie, les tissus). */
+const environnement = (() => {
+  const s = new THREE.Scene(), g = new THREE.PMREMGenerator(rendu), sol = new THREE.Mesh(new THREE.CircleGeometry(300, 24), new THREE.MeshBasicMaterial({ color: '#7d7f68' }));
+  sol.rotation.x = -Math.PI / 2; sol.position.y = -8; s.add(ciel.clone(), sol); const t = g.fromScene(s, .02, .1, 900).texture; g.dispose(); return t;
+})();
+const lumieres = s => { s.environment = environnement; s.environmentIntensity = .95; const d = new THREE.DirectionalLight('#fff1d8', 3.1); s.add(d, d.target); return d; };
+const soleil = lumieres(scene); soleil.castShadow = true; soleil.shadow.mapSize.setScalar(tactile ? 1536 : 2560);
 Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 }); soleil.shadow.normalBias = .05;
 creerMonde(scene);
 const voiture = creerVoitureControlee(scene);
 const fumee = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: '#e6e8ea', transparent: true, depthWrite: false })); scene.add(m); return m; });
 /** Point du repère de la voiture (x vers le conducteur, z vers l'avant) -> monde. */
 const surVoiture = (x, z) => { const s = Math.sin(VOITURE.angle), c = Math.cos(VOITURE.angle); return [VOITURE.x + x * c + z * s, VOITURE.z - x * s + z * c]; };
-const nuage = new THREE.MeshBasicMaterial({ color: '#fff', fog: false });
-for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), nuage); const a = i * .7 + 1; m.position.set(Math.cos(a) * 270 + j * 13, 105 + (i * 37 % 45) + (j % 2) * 5, Math.sin(a) * 270 + j * 6); m.scale.set(16, 6 + j % 2 * 3, 11); scene.add(m); }
 
 /* Place du joueur pendant le contrôle de la voiture : le long de la portière, un peu en arrière de l'occupant,
    pour que son regard fasse ANGLE (60 degrés) avec l'axe de la voiture. cote : +1 conducteur, -1 passager. */
@@ -48,38 +63,39 @@ const marques = [1, -1].map(cote => {
 });
 
 /* ---------- Personnages ---------- */
-const joueur = { m: creerGendarme({ chef: true }), p: new THREE.Vector3(0, 0, 45), vy: 0, vitesse: 0, cap: 0 }; // cap : direction du corps, indépendante de la caméra
+const joueur = { m: creerGendarme({ chef: true, modele: 'chef' }), p: new THREE.Vector3(0, 0, 45), vy: 0, vitesse: 0, cap: 0 }; // cap : direction du corps, indépendante de la caméra
 const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
-  { cote: 1, m: creerGendarme({ peau: '#8f5d40', cheveux: '#17120f' }), lat: ECART, av: AVANCE },
-  { cote: -1, m: creerGendarme({ peau: '#efc3a2', cheveux: '#b67a3c', chignon: true }), lat: -ECART, av: AVANCE },
+  { cote: 1, m: creerGendarme({ peau: '#8f5d40', cheveux: '#17120f', modele: 'collegue_d' }), lat: ECART, av: AVANCE },
+  { cote: -1, m: creerGendarme({ peau: '#efc3a2', cheveux: '#b67a3c', chignon: true, modele: 'collegue_g' }), lat: -ECART, av: AVANCE },
 ].map(c => ({ ...c, avant: new THREE.Vector3(), vitesse: 0 }));
 scene.add(joueur.m, ...collegues.map(c => c.m));
 const gens = HABITANTS.map(h => {
-  const m = creerHabitant(h.look);
-  if (h.siege) { // assis dans la voiture : les jambes sont cachées par la carrosserie
-    m.position.set(h.siege * .4, -.3, 0); voiture.m.add(m); const o = m.userData.os; o.jambeG.visible = o.jambeD.visible = false;
+  const m = creerHabitant(h.look), photo = portrait(m);
+  if (h.siege) { // assis dans la voiture (modèles simples : jambes cachées sous la carrosserie)
+    const { os: o, hanche } = m.userData; voiture.m.add(m);
+    if (hanche) { m.userData.assis = true; m.position.set(h.siege * .4, .63 - hanche, -.1); } else { m.position.set(h.siege * .4, -.3, 0); o.jambeG.visible = o.jambeD.visible = false; }
   } else { m.position.set(h.x, .05, h.z); m.rotation.y = h.angle; scene.add(m); obstacles.push({ x: h.x, z: h.z, r: .35, h: 0 }); }
   const repere = document.createElement('div'); repere.append(document.createElement('span')); $('reperes').append(repere);
   const li = document.createElement('li'); li.textContent = h.lieu; $('liste').append(li);
-  return { role: 'Habitant', ...h, m, repere, li, fait: false, geste: 0, photo: portrait(h.look) };
+  return { role: 'Habitant', ...h, m, repere, li, fait: false, geste: 0, photo };
 });
 /** La photo de la carte est une vraie photo du modèle 3D : elle suivra les modèles Blender. */
-function portrait(look) {
-  const s = new THREE.Scene(); s.background = new THREE.Color('#dfe6ea'); lumieres(s).position.set(1, 1.5, 3);
-  s.add(creerHabitant(look));
-  const c = new THREE.PerspectiveCamera(22, .75, .1, 10); c.position.set(0, 1.72, 1.75); c.lookAt(0, 1.7, 0);
-  rendu.setPixelRatio(1); rendu.setSize(360, 480, false); rendu.render(s, c); return $('vue').toDataURL('image/png');
+function portrait(m) {
+  const s = new THREE.Scene(), y = m.userData.taille ? m.userData.taille + .055 : 1.7; s.background = new THREE.Color('#dfe6ea'); lumieres(s).position.set(1, 1.5, 3); s.environmentIntensity = 1;
+  s.add(m); m.updateMatrixWorld(true);
+  const c = new THREE.PerspectiveCamera(m.userData.taille ? 16 : 22, .75, .1, 10); c.position.set(0, y + .02, 1.75); c.lookAt(0, y, 0);
+  rendu.setPixelRatio(1); rendu.setSize(360, 480, false); rendu.render(s, c); s.remove(m); return $('vue').toDataURL('image/png');
 }
 
 function animer(m, v, dt, t, enLair = false) {
   const u = m.userData, o = u.os, n = Math.min(1, v / 2), c = Math.min(1, Math.max(0, (v - 4) / 3));
-  u.phase += dt * (v < .1 ? 0 : 4.6 + v * 1.05); u.n = amorti(u.n ?? 0, n, 12, dt);
+  u.enLair = enLair; u.phase += dt * (v < .1 ? 0 : 4.6 + v * 1.05); u.n = amorti(u.n ?? 0, n, 12, dt);
   const s = Math.sin(u.phase), a = u.n * (.5 + c * .4);
   o.jambeG.rotation.x = enLair ? -.7 : -s * a; o.jambeD.rotation.x = enLair ? .25 : s * a;
   o.genouG.rotation.x = enLair ? 1 : u.n * Math.max(0, Math.cos(u.phase + 3.14)) * (.7 + c * .7); o.genouD.rotation.x = enLair ? .7 : u.n * Math.max(0, Math.cos(u.phase)) * (.7 + c * .7);
   o.brasG.rotation.x = s * a * .9; o.brasD.rotation.x = -s * a * .9; o.brasG.rotation.z = .1; o.brasD.rotation.z = -.1;
   o.coudeG.rotation.x = o.coudeD.rotation.x = -.18 - u.n * .25 - c * .9;
-  o.corps.position.y = .92 + Math.abs(Math.cos(u.phase)) * .035 * u.n + Math.sin(t * 1.8 + m.id) * .004; o.corps.rotation.x = c * .14;
+  o.corps.position.y = .92 + Math.abs(Math.cos(u.phase)) * .035 * u.n + Math.sin(t * 1.8 + m.id) * .004; o.corps.rotation.x = c * .14 + Math.sin(t * 1.8 + m.id) * .006; o.corps.rotation.y = -s * a * .14;
 }
 
 /* ---------- Entrées ---------- */
@@ -568,6 +584,10 @@ function asseoir(h, d, dx, dz, dt, t) {
   const cote = d < 8 ? Math.max(-1.3, Math.min(1.3, angle(Math.atan2(dx, dz) - VOITURE.angle))) : Math.sin(t * .5 + s) * .3;
   o.tete.rotation.y = amorti(o.tete.rotation.y, cote, 5, dt);
   if (s > 0) { o.brasG.rotation.x = o.brasD.rotation.x = -.75; o.coudeG.rotation.x = o.coudeD.rotation.x = -.75; } // mains sur le volant
+  if (h.m.userData.assis) {
+    o.corps.rotation.x = -.1; o.jambeG.rotation.x = o.jambeD.rotation.x = -1.42; o.jambeG.rotation.z = .08; o.jambeD.rotation.z = -.08; o.genouG.rotation.x = o.genouD.rotation.x = .55;
+    if (s > 0) { o.brasG.rotation.x = o.brasD.rotation.x = -.98; o.coudeG.rotation.x = o.coudeD.rotation.x = -.62; } else { o.brasG.rotation.x = o.brasD.rotation.x = -.42; o.coudeG.rotation.x = o.coudeD.rotation.x = -.8; }
+  }
   bras.rotation.x *= 1 - h.geste; coude.rotation.x *= 1 - h.geste; bras.rotation.z = s * (.1 + 1.45 * h.geste);
   presenter(h, main, dt);
 }
@@ -650,14 +670,16 @@ function afficher() {
   for (const g of collegues) point(g.avant.x, g.avant.z, 5, '#2f6fd6');
   x.save(); x.translate(X(joueur.p.x), Z(joueur.p.z)); x.rotate(-joueur.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
 }
-function taille() { rendu.setPixelRatio(Math.min(devicePixelRatio, 2)); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 74 : 62; camera.updateProjectionMatrix(); }
+let finesse = 1, lent = 0; // la résolution baisse toute seule sur les appareils modestes
+function taille() { rendu.setPixelRatio(Math.min(devicePixelRatio, tactile ? 1.75 : 2) * finesse); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 74 : 62; camera.updateProjectionMatrix(); }
 addEventListener('resize', taille); taille();
 
 let avant = performance.now();
 function image(ms) {
   const dt = Math.min(.05, Math.max(.001, (ms - avant) / 1000)), t = ms / 1000; avant = ms;
+  lent = dt > .034 ? lent + 1 : Math.max(0, lent - 1); if (lent > 45 && finesse > .55) { finesse *= .85; lent = 0; taille(); }
   bouger(dt, t); vivre(dt, t); cadrer(dt, t);
-  const p = joueur.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x + 34, 62, p.z + 38);
+  const p = joueur.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x, 0, p.z).addScaledVector(jouable() ? SOLEIL : SOLEIL_MENU, 82); temps.value = t;
   ciel.position.copy(camera.position); camera.updateMatrixWorld(); if (jouable()) afficher();
   rendu.render(scene, camera); requestAnimationFrame(image);
 }
@@ -670,4 +692,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
