@@ -42,8 +42,8 @@ export const sol = (nom, rx, ry, relief = 1) => new THREE.MeshStandardMaterial({
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 /** Articulation du jeu -> os du squelette « game_engine » de MPFB. */
 const OS = {
-  corps: 'spine_01', tete: 'head', brasG: 'upperarm_l', brasD: 'upperarm_r', coudeG: 'lowerarm_l', coudeD: 'lowerarm_r',
-  jambeG: 'thigh_l', jambeD: 'thigh_r', genouG: 'calf_l', genouD: 'calf_r', piedG: 'foot_l', piedD: 'foot_r',
+  bassin: 'pelvis', corps: 'spine_01', tete: 'head', brasG: 'upperarm_l', brasD: 'upperarm_r', coudeG: 'lowerarm_l', coudeD: 'lowerarm_r',
+  jambeG: 'thigh_l', jambeD: 'thigh_r', genouG: 'calf_l', genouD: 'calf_r', piedG: 'foot_l', piedD: 'foot_r', orteilG: 'ball_l', orteilD: 'ball_r',
 };
 /** ecart : distance des bras au corps (plus grande avec le gilet et le ceinturon). */
 export function personnage(nom, ecart = .05) {
@@ -72,21 +72,27 @@ export function personnage(nom, ecart = .05) {
   }
   const bas = solPied - monde('foot_l').y, hanche = monde('thigh_l').y + bas;
   const L1 = monde('thigh_l').distanceTo(monde('calf_l')), L2 = monde('calf_l').distanceTo(monde('foot_l'));
+  const HC = solPied, AV = Math.max(.08, monde('ball_l').z - monde('foot_l').z), AR = .055; // cheville : hauteur, distance à l'avant du pied et au talon
   for (const [j, n] of Object.entries(OS)) {
     os[j] = new THREE.Object3D();
     liens.push([b(n), b(n).parent.getWorldQuaternion(Q()).invert(), os[j].quaternion, b(n).getWorldQuaternion(Q())]);
   }
   for (const [c, s] of [['l', 'G'], ['r', 'D']]) { const m = os['main' + s] = new THREE.Group(), o = b('hand_' + c); m.quaternion.copy(o.getWorldQuaternion(Q()).invert()); m.position.copy(o.worldToLocal(monde('middle_01_' + c))); o.add(m); }
   os.corps.position.y = .92;
-  g.userData = { os, phase: Math.random() * 6, hanche, taille: monde('head').y + bas };
+  g.userData = { os, phase: Math.random() * 6, hanche, jambe: L1 + L2, taille: monde('head').y + bas };
   // Avant chaque image, les articulations du jeu sont recopiées sur le squelette.
   const maj = racine.updateMatrixWorld;
   racine.updateMatrixWorld = function (force) {
-    const u = g.userData, pose = (j, k, p) => { // le pied reste à plat au sol, le genou plié raccourcit la jambe
-      const a = os[j].rotation.x, c = a + os[k].rotation.x; os[p].rotation.x = u.couche > .5 ? 1.1 : u.assis ? .25 : Math.max(-.75, Math.min(.6, -c * (u.enLair ? .4 : .8))); return L1 * Math.cos(a) + L2 * Math.cos(c);
+    const u = g.userData, n = u.marche ?? 0;
+    /** Hauteur de hanche nécessaire pour que cette jambe touche le sol, par le talon ou par l'avant du pied. */
+    const pose = c => {
+      const a = os['jambe' + c].rotation.x, t = a + os['genou' + c].rotation.x, P = os['pied' + c].rotation;
+      const plat = u.couche > .5 ? 1.1 : u.assis ? .25 : Math.max(-.75, Math.min(.6, -t * (u.enLair ? .4 : .8))); // immobile, le pied reste à peu près à plat
+      P.x = plat + ((u['cheville' + c] ?? 0) - plat) * n; const f = t + P.x; os['orteil' + c].rotation.x = -Math.max(0, Math.min(.65, f)) * n;
+      return L1 * Math.cos(a) + L2 * Math.cos(t) + HC * Math.cos(f) + Math.max(-AR * Math.sin(f), AV * Math.sin(f));
     };
-    const h = Math.max(pose('jambeG', 'genouG', 'piedG'), pose('jambeD', 'genouD', 'piedD'));
-    racine.position.y = bas - (u.assis || u.enLair ? 0 : (L1 + L2 - h) * (1 - (u.couche ?? 0))) + (os.corps.position.y - .92) * .3;
+    const h = Math.max(pose('G'), pose('D'));
+    racine.position.y = bas + (u.assis || u.enLair ? 0 : (h - L1 - L2 - HC) * (1 - (u.couche ?? 0))) + (os.corps.position.y - .92) * .3;
     for (const [o, p, q, r] of liens) o.quaternion.copy(p).multiply(q).multiply(r);
     maj.call(this, true);
   };

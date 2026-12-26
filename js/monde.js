@@ -75,8 +75,6 @@ export function creerMonde(scene) {
   pose(M.creerTerrain(), -33, -34); rond(-40.7, -34, .15, 3); rond(-25.3, -34, .15, 3);
   pose(M.creerJeux(), 12, 23.5 - 47); rect(10.4, -23.5, 2, 2, 3); rect(12.6, -23.5, 2.6, 1, 1.2);
   // Véhicules
-  pose(M.creerVoiture('#ffffff', true), 6.2, 40, Math.PI / 2);
-  rect(6.2, 40, 4.3, 1.9, 1.6);
   [[-17, 33, '#d3453c'], [-25, 33, '#e9e9ec'], [18, 33, '#3c6fb0'], [26, 33, '#e8b93a'], [-12, 39.2, '#51616f'], [24, 39.2, '#2f8f83']].forEach(([X, Z, col]) => { pose(M.creerVoiture(col), X, Z, Z < 36 ? -Math.PI / 2 : Math.PI / 2); rect(X, Z, 4.3, 1.9, 1.6); });
 }
 
@@ -85,6 +83,15 @@ export function creerVoitureControlee(scene) {
   const m = M.creerVoitureOccupee('#4a8f6a'); m.position.set(VOITURE.x, 0, VOITURE.z); m.rotation.y = VOITURE.angle; scene.add(m);
   const o = { x0: VOITURE.x - .95, x1: VOITURE.x + .95, z0: VOITURE.z - 2.2, z1: VOITURE.z + 2.55, /* l'arrière est vers +z */ h: 1.8 }; obstacles.push(o);
   return { m, o, motif: null };
+}
+
+/** Voiture de gendarmerie, garée le long de la route. Ses obstacles sont trois cercles, qui la suivent quand elle roule. */
+export function creerPatrouille(scene) {
+  const x = -5.6, z = 39.3, m = M.creerVoiture('#1c3c86', true); m.position.set(x, 0, z); m.rotation.y = Math.PI / 2; scene.add(m);
+  const gyro = []; m.traverse(o => { if (o.isMesh && o.material.name === 'gyro') { o.material = o.material.clone(); gyro.push(o.material); } });
+  const lueur = new THREE.PointLight('#3b7bff', 0, 9); lueur.position.set(0, 2.3, -.3); m.add(lueur);
+  const ronds = [-1, 0, 1].map(i => ({ x: x + i * 1.35, z, r: .95, h: 1.6 })); obstacles.push(...ronds);
+  return { m, gyro, lueur, ronds };
 }
 
 /** Un disque de rayon r en (x,z) est-il libre ? */
