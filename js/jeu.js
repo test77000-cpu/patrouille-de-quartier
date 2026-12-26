@@ -288,6 +288,7 @@ async function controlerPassager(h) {
 function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
 async function terminer(h, texte) {
   h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
+  if (vueAuto) vueAuto = { lacet, tangage: .1 }; // retour à la vue de marche
   etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
   if (etat !== 'jeu') return;
   if (tous) { dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
@@ -603,7 +604,7 @@ const scal = (u, x, y, z) => u[0] * x + u[1] * y + u[2] * z;
 /** Plus petit recul (et décalages) pour que tous les points {x,z} tiennent dans l'image. bas : limite inférieure utilisable, de -1 à 1. */
 function ajuster(points, o, yaw, tang, bas, prefere) {
   const A = axes(yaw, tang), tv = Math.tan(camera.fov * Math.PI / 360), th = tv * camera.aspect * .9, haut = enCours ? .9 : .8;
-  let g = -Infinity, dr = Infinity, hi = -Infinity, lo = Infinity, D = 4.4;
+  let g = -Infinity, dr = Infinity, hi = -Infinity, lo = Infinity, D = enCours ? 7 : 4.4;
   for (const p of points) for (const y of [.05, 1.98]) {
     const X = p.x - o.x, Y = y - o.y, Z = p.z - o.z, x = scal(A.d, X, Y, Z), v = scal(A.h, X, Y, Z), f = scal(A.a, X, Y, Z);
     g = Math.max(g, x + .4 - th * f); dr = Math.min(dr, x - .4 + th * f); hi = Math.max(hi, v - haut * tv * f); lo = Math.min(lo, v - bas * tv * f); D = Math.max(D, 2.9 - f);
@@ -617,20 +618,34 @@ const position = (o, A, c, k = 1) => [o.x + (A.d[0] * c.x + A.h[0] * c.y - A.a[0
 function degage(o, A, c) { for (let k = .05; k <= 1.001; k += .05) { const [X, Y, Z] = position(o, A, c, k); if (Y < .3 || dansMur(X, Z)) return Math.max(.08, k - .05); } return 1; }
 /** Bas de l'image utilisable : au-dessus du panneau de dialogue pendant un contrôle. */
 const basUtile = () => Math.min(.3, -.96 + 2 * (innerWidth <= 700 ? 335 : 235) / innerHeight), BAS_JEU = -.9;
-/** Au début d'un contrôle, cherche l'angle d'où l'on voit le mieux les trois gendarmes et la personne, sans que l'un cache l'autre. */
+/** Pendant un contrôle, la caméra est à HAUTEUR mètres du sol, en trois quarts arrière du joueur (TROIS_QUARTS : écart avec son dos). */
+const HAUTEUR = 5, TROIS_QUARTS = 40 * Math.PI / 180;
+/** Inclinaison qui place la caméra à HAUTEUR quand tous les points tiennent dans l'image. */
+function plongee(points, o, yaw) {
+  let a = .08, b = .95;
+  for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (position(o, axes(yaw, m), ajuster(points, o, yaw, m, basUtile(), 0))[1] < HAUTEUR) a = m; else b = m; }
+  return (a + b) / 2;
+}
+/** Au début d'un contrôle, cherche le trois quarts arrière d'où l'on voit le mieux les trois gendarmes et la personne, sans que l'un cache l'autre. */
 function choisirVue(h) {
   const place = h.siege ? placeJoueur(h.siege) : { x: joueur.p.x, z: joueur.p.z }, o = { x: place.x, y: 1.8, z: place.z };
   let autres = collegues.map(g => g.but ?? g.avant);
   if (h.siege && !dispositif) autres = [surVoiture(h.siege * LE_LONG, -(LE_LONG - .4) / Math.tan(ANGLE) - DERRIERE), surVoiture(0, PARE_CHOCS + DISTANCE_AVANT)].map(([x, z]) => ({ x, z }));
-  const pts = [place, ...autres, { x: h.x, z: h.z }], base = Math.atan2(place.x - h.x, place.z - h.z); let mieux = null;
-  for (let i = -12; i <= 12; i++) for (const tang of [.12, .24, .38, .52]) {
-    const yaw = angle(base + i * .17), A = axes(yaw, tang), c = ajuster(pts, o, yaw, tang, basUtile(), 0), [X, Y, Z] = position(o, A, c);
-    let cout = Math.max(0, c.d - 5) * .5 + Math.abs(i) * .12 + tang * 2 + (1 - degage(o, A, c)) * 40;
-    if (obstacles.some(b => b.r !== undefined ? b.h === 3 && Math.hypot(X - b.x, Z - b.z) < 2.6 : b.h === .8 && Math.hypot(X - (b.x0 + b.x1) / 2, Z - (b.z0 + b.z1) / 2) < 2.6)) cout += 12; // dans un arbre
+  const pts = [place, ...autres, { x: h.x, z: h.z }], base = h.siege ? VOITURE.angle + Math.PI : Math.atan2(place.x - h.x, place.z - h.z); let mieux = null;
+  for (let i = -14; i <= 14; i++) {
+    const ecart = i * 5 * Math.PI / 180; if (Math.abs(ecart) < .43) continue; // jamais juste derrière : de 25 à 70 degrés
+    if (h.siege && ecart * h.siege > 0) continue; // voiture : trois quarts arrière, du côté du joueur
+    const yaw = angle(base + ecart), tang = plongee(pts, o, yaw), A = axes(yaw, tang), c = ajuster(pts, o, yaw, tang, basUtile(), 0), [X, Y, Z] = position(o, A, c);
+    let cout = Math.max(0, c.d - 7) * 2 + Math.abs(Math.abs(ecart) - TROIS_QUARTS) * 8 + (1 - degage(o, A, c)) * 40;
+    for (const b of obstacles) if (b.r !== undefined ? b.h === 3 : b.h === .8) { // arbre autour de la caméra ou devant quelqu'un
+      const bx = b.x ?? (b.x0 + b.x1) / 2, bz = b.z ?? (b.z0 + b.z1) / 2; if (Math.hypot(X - bx, Z - bz) < 3.2) cout += 40;
+      for (const p of pts) for (let k = .15; k < .8; k += .1) if (Math.hypot(X + (p.x - X) * k - bx, Z + (p.z - Z) * k - bz) < 1.8) { cout += 10; break; }
+    }
+    if (obstacles.some(b => b.mur && X > b.x0 - 1.8 && X < b.x1 + 1.8 && Z > b.z0 - 1.8 && Z < b.z1 + 1.8)) cout += 30; // dans un balcon
     if (h.siege && (X - VOITURE.x) * Math.cos(VOITURE.angle) * h.siege < 1.2) cout += 25; // la voiture cacherait tout le monde
     const vus = pts.map(p => { const x = p.x - X, y = 1.7 - Y, z = p.z - Z, f = scal(A.a, x, y, z); return { f, x: scal(A.d, x, y, z) / f, y: scal(A.h, x, y, z) / f }; });
     vus.forEach((p, a) => vus.forEach(q => { // q, plus proche, cache-t-il p ?
-      if (q.f > p.f - .1) return; const large = .5 / q.f, e = Math.abs(p.x - q.x); if (e < large && p.y - q.y < .3 / q.f) cout += (a === 3 ? 9 : 6) * (1 - e / large);
+      if (q.f > p.f - .1) return; const large = .85 / q.f, e = Math.abs(p.x - q.x); if (e < large && p.y - q.y < 1.3 / q.f) cout += 16 * (1 - e / large);
     }));
     if (!mieux || cout < mieux.cout) mieux = { cout, lacet: yaw, tangage: tang };
   }
@@ -644,11 +659,12 @@ function cadrer(dt, t) {
     return;
   }
   if (camera.view?.enabled) camera.clearViewOffset();
-  if (vueAuto) {
-    const k = 1 - Math.exp(-3.5 * dt); lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
-    if (Math.abs(angle(vueAuto.lacet - lacet)) + Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
-  }
   const qui = enCours ?? cible, P = joueur.p, o = { x: P.x, y: P.y * .7 + 1.8, z: P.z }, points = [P, ...collegues.map(g => g.avant)]; if (qui) points.push(qui);
+  if (vueAuto) {
+    if (enCours) vueAuto.tangage = plongee(points, o, vueAuto.lacet); // la hauteur reste la même pendant que les collègues se placent
+    const k = 1 - Math.exp(-3.5 * dt); lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
+    if (!enCours && Math.abs(angle(vueAuto.lacet - lacet)) + Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
+  }
   const but = ajuster(points, o, lacet, tangage, enCours ? basUtile() : BAS_JEU, enCours ? 0 : qui ? 1.6 : .6);
   for (const k of ['x', 'y', 'd']) cadre[k] = amorti(cadre[k], but[k], 4.5, dt);
   const A = axes(lacet, tangage), k = degage(o, A, cadre); recul = k < recul ? k : amorti(recul, k, 5, dt); // la caméra se rapproche si un mur la gêne
