@@ -52,7 +52,9 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #c-puce{display:none}#carte.vitale #c-puce{display:block;grid-column:1/-1;width:11cqw;height:8.5cqw;margin:0 4cqw 3cqw;border-radius:6px;background:linear-gradient(#0000 46%,#8a6a1c 46% 54%,#0000 54%),linear-gradient(90deg,#d9b44a 30%,#8a6a1c 30% 34%,#d9b44a 34% 66%,#8a6a1c 66% 70%,#d9b44a 70%)}
 #carte:not(.identite) #c-barres{display:none}
 #dialogue:has(button){pointer-events:auto}
-#choix{display:grid;gap:8px}#choix:not(:empty){margin-top:12px}
+#hud.controle :is(#objectifs,#plan,#son,#aide,#manette,#saut){visibility:hidden}
+#choix{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px}
+#dialogue:has(button){width:min(760px,calc(100% - 32px));bottom:16px}#choix:not(:empty){margin-top:12px}
 #choix button{justify-content:flex-start;text-align:left;font:600 17px/1.25 Barlow,sans-serif;background:#26407f;padding:9px 12px;min-height:46px}
 #choix button:hover{background:#3557a8}
 #erreur{position:fixed;inset:0;background:#7a0d18cc;display:grid;place-items:center;padding:16px;z-index:5}

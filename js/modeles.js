@@ -223,7 +223,7 @@ export function creerVoiture(c, gendarmerie = false) {
 export function creerVoitureOccupee(c) {
   const g = new THREE.Group(), verre = new THREE.MeshLambertMaterial({ color: '#a9d3ea', transparent: true, opacity: .28, depthWrite: false });
   const vitre = (l, h, p, x, y, z) => { const v = piece(g, boite(l, h, p), verre, x, y, z); v.castShadow = false; return v; };
-  piece(g, ronde(1.8, .7, 4.3, .16), c, 0, .68, 0);
+  piece(g, ronde(1.8, .7, 4.65, .16), c, 0, .68, -.175);
   piece(g, ronde(1.62, .09, 2.1, .04), c, 0, 1.76, -.42);
   for (const s of [-1, 1]) {
     const a = piece(g, boite(.07, .9, .08), c, s * .76, 1.38, .85); a.rotation.x = -.52;
@@ -232,13 +232,13 @@ export function creerVoitureOccupee(c) {
     piece(g, ronde(.12, .14, .2, .04), c, s * .97, 1.12, .82);                         // rétroviseurs
     piece(g, ronde(.46, .62, .14, .05), '#2b2f3a', s * .4, 1.12, -.27); piece(g, ronde(.24, .16, .1, .04), '#2b2f3a', s * .4, 1.52, -.27);
     piece(g, boite(.36, .16, .06), new THREE.MeshBasicMaterial({ color: '#fffbe0' }), s * .6, .78, 2.15);
-    piece(g, boite(.36, .14, .06), new THREE.MeshBasicMaterial({ color: '#ff3a3a' }), s * .6, .78, -2.15);
-    for (const z of [-1.35, 1.35]) { piece(g, cyl(.35, .35, .26, 20), '#15161b', s * .82, .35, z).rotation.z = Math.PI / 2; piece(g, cyl(.18, .18, .28, 12), '#c9ced6', s * .82, .35, z).rotation.z = Math.PI / 2; }
+    piece(g, boite(.36, .14, .06), new THREE.MeshBasicMaterial({ color: '#ff3a3a' }), s * .6, .78, -2.5);
+    for (const z of [-1.75, 1.35]) { piece(g, cyl(.35, .35, .26, 20), '#15161b', s * .82, .35, z).rotation.z = Math.PI / 2; piece(g, cyl(.18, .18, .28, 12), '#c9ced6', s * .82, .35, z).rotation.z = Math.PI / 2; }
   }
   vitre(1.46, .82, .02, 0, 1.38, .85).rotation.x = -.52; vitre(1.46, .76, .02, 0, 1.37, -1.56).rotation.x = .3;
   piece(g, boite(1.5, .1, .3), '#2b2f3a', 0, 1.06, .85);
   const v = piece(g, new THREE.TorusGeometry(.17, .02, 8, 24), '#15161b', .4, 1.12, .55); v.rotation.x = -.45;
-  piece(g, cyl(.045, .045, .2, 10), '#777', -.55, .36, -2.2).rotation.x = Math.PI / 2;  // pot d'échappement
+  piece(g, cyl(.045, .045, .2, 10), '#777', -.55, .36, -2.55).rotation.x = Math.PI / 2;  // pot d'échappement
   return g;
 }
 export function creerJeux() {
