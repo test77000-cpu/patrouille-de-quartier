@@ -103,7 +103,7 @@ function animer(m, v, dt, t, enLair = false) {
 // e.code désigne la position physique : KeyW/A/S/D = ZQSD sur un clavier AZERTY.
 let etat = 'menu', lacet = 0, tangage = .1;
 let premiere = false, derriere = null, regardLibre = 0; // vue à la première personne ; cap que la caméra doit rejoindre ; instant du dernier regard à la souris
-let vueAuto = null; // angle de caméra choisi au début d'un contrôle, abandonné si le joueur bouge la souris
+let vueAuto = null; // angle de caméra choisi au début d'un contrôle ; la souris peut le faire tourner, pas l'annuler
 const touches = new Set(), stick = { x: 0, y: 0 };
 const jouable = () => etat !== 'menu';
 addEventListener('keydown', e => {
@@ -123,7 +123,13 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
 });
 addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
-const tourner = (dx, dy, k) => { if (!jouable()) return; vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
+/** Vue par les yeux du chef. Pendant un contrôle, on passe toujours à la vue générale prise d'en haut. */
+const parLesYeux = () => premiere && !enCours;
+const tourner = (dx, dy, k) => {
+  if (!jouable()) return;
+  if (enCours) { if (vueAuto) vueAuto.lacet = angle(vueAuto.lacet - dx * k); return; } // on peut tourner autour de la scène, jamais quitter la vue d'en haut
+  vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k));
+};
 const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
 document.addEventListener('mousemove', e => { if (document.pointerLockElement) tourner(e.movementX, e.movementY, .0024); });
 document.addEventListener('pointerlockchange', () => {
@@ -176,7 +182,7 @@ function sonErreur() {
 function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
 /** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
 function changerVue(v = !premiere) {
-  premiere = v; derriere = null; if (!enCours) lacet = jouable() ? joueur.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = enCours ? choisirVue(enCours) : null;
+  premiere = v; derriere = null; if (!enCours) { lacet = jouable() ? joueur.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
   $('vue-jeu').lastElementChild.textContent = premiere ? 'Vue 3e personne' : 'Vue 1re personne';
   $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
   try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
@@ -311,10 +317,11 @@ async function controlerPassager(h) {
   return demanderIdentite(h);
 }
 function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
+/** Fin du contrôle : retour derrière le chef, ou à ses yeux (incl : inclinaison du regard). */
+function quitterVueGenerale(incl) { if (premiere) { lacet = joueur.cap; tangage = incl; vueAuto = null; } else vueAuto = { lacet, tangage: .1 }; }
 async function terminer(h, texte) {
   h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
-  if (vueAuto) vueAuto = { lacet, tangage: premiere ? 0 : .1 }; // retour à la vue de marche
-  etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
+  quitterVueGenerale(0); etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
   if (etat !== 'jeu') return;
   if (tous) { dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
   if (etat === 'jeu') dire();
@@ -349,7 +356,7 @@ const auSol = () => gens.find(h => h.statut === 'sol' && h.sol > .95 && Math.hyp
 /** Personne à pied en face du joueur, à portée du Taser. */
 function enFace() {
   if (arme !== 'taser' || recharge > 0 || (etat !== 'jeu' && etat !== 'dialogue')) return null;
-  const cap = premiere ? lacet : joueur.cap; let mieux = PORTEE_TASER, qui = null;
+  const cap = parLesYeux() ? lacet : joueur.cap; let mieux = PORTEE_TASER, qui = null;
   for (const h of gens) {
     const dx = h.x - joueur.p.x, dz = h.z - joueur.p.z, d = Math.hypot(dx, dz); if (h.siege || h.statut || d > mieux) continue;
     if (Math.abs(angle(Math.atan2(-dx, -dz) - cap)) < .4 && !obstacles.some(o => o.mur && coupe(o, joueur.p.x, joueur.p.z, h.x, h.z))) { mieux = d; qui = h; }
@@ -362,8 +369,7 @@ let decharge = null; // { h, t } : les fils sont tendus entre le Taser et la per
 function tirer() {
   const h = enFace(); if (!h) return;
   if (enCours) { // le contrôle est interrompu
-    jeton++; passer = null; repondre = null; $('choix').replaceChildren(); petite.visible = false; vol = null; h.tend = false; marcheAuto = null; enCours = null; etat = 'jeu';
-    if (vueAuto) vueAuto = { lacet, tangage: premiere ? .25 : .1 };
+    jeton++; passer = null; repondre = null; $('choix').replaceChildren(); petite.visible = false; vol = null; h.tend = false; marcheAuto = null; enCours = null; etat = 'jeu'; quitterVueGenerale(.25);
   }
   fermerArmes(); dire(); recharge = 2.5; decharge = { h, t: 0 };
   // La personne tombe en travers, du côté où il y a la place, sans toucher les collègues.
@@ -385,7 +391,7 @@ const VENTRE = 1.04;
 function ventre(h, v, ecart = 0) { h.m.updateWorldMatrix(true, false); return h.m.localToWorld(v.set(ecart, VENTRE + ecart * .6, .12)); }
 function suivreTir(dt, t) {
   recharge = Math.max(0, recharge - dt); const vise = enFace();
-  $('tirer').hidden = !vise; $('viseur').hidden = !(premiere && arme && jouable() && !recharge); $('viseur').classList.toggle('pret', !!vise);
+  $('tirer').hidden = !vise; $('viseur').hidden = !(parLesYeux() && arme && jouable() && !recharge); $('viseur').classList.toggle('pret', !!vise);
   if (vise) { camera.updateMatrixWorld(); ventre(vise, V).project(camera); $('viseur').style.transform = `translate(${V.x / 2 * innerWidth}px,${-V.y / 2 * innerHeight}px)`; } else $('viseur').style.transform = '';
   $('armement').lastElementChild.textContent = arme === 'taser' ? 'Taser en main' : arme ? 'PA en main' : 'Armement'; $('armement').hidden = etat !== 'jeu' && etat !== 'dialogue';
   if ($('armement').hidden) $('armes').hidden = true;
@@ -393,7 +399,7 @@ function suivreTir(dt, t) {
   eclair.intensity = decharge ? .1 + .25 * Math.random() : 0;
   for (const f of fils) {
     f.visible = !!decharge; if (!decharge) continue;
-    const a = premiere ? enVue.taser : enMain.taser; a.updateWorldMatrix(true, false); a.localToWorld(V.set(f.userData.cote * .01, .05, .115));
+    const a = parLesYeux() ? enVue.taser : enMain.taser; a.updateWorldMatrix(true, false); a.localToWorld(V.set(f.userData.cote * .01, .05, .115));
     ventre(decharge.h, W, f.userData.cote * .05); eclair.position.copy(W);
     const L = V.distanceTo(W); f.position.copy(V).add(W).multiplyScalar(.5); f.scale.set(1, L, 1); f.quaternion.setFromUnitVectors(HAUT, W.sub(V).normalize());
   }
@@ -834,7 +840,6 @@ function plongee(points, o, yaw) {
 }
 /** Au début d'un contrôle, cherche le trois quarts arrière d'où l'on voit le mieux les trois gendarmes et la personne, sans que l'un cache l'autre. */
 function choisirVue(h) {
-  if (premiere) return { lacet, tangage };
   const place = h.siege ? placeJoueur(h.siege) : h.statut ? { x: joueur.p.x, z: joueur.p.z } : devant(h), o = { x: place.x, y: 1.8, z: place.z };
   let autres = collegues.map(g => g.but ?? g.avant);
   if (h.siege && !dispositif) autres = [surVoiture(h.siege * LE_LONG, -(LE_LONG - .4) / Math.tan(ANGLE) - DERRIERE), surVoiture(0, PARE_CHOCS + DISTANCE_AVANT)].map(([x, z]) => ({ x, z }));
@@ -858,7 +863,7 @@ function choisirVue(h) {
   }
   return mieux;
 }
-/** Première personne : la caméra est à hauteur des yeux ; pendant un contrôle, elle se tourne vers la personne. */
+/** Première personne : la caméra est à hauteur des yeux. */
 function yeux(dt) {
   const P = joueur.p, k = 1 - Math.exp(-5 * dt);
   { // le champ s'élargit pour garder les deux collègues dans l'image
@@ -867,9 +872,6 @@ function yeux(dt) {
     camera.fov = amorti(camera.fov, but, 3, dt); camera.updateProjectionMatrix();
   }
   if (vueAuto) {
-    if (enCours) { // visage de la personne dans le haut de l'image, au-dessus du dialogue
-      const dx = enCours.x - P.x, dz = enCours.z - P.z; vueAuto.lacet = Math.atan2(-dx, -dz); vueAuto.tangage = Math.atan2(1.68 - (enCours.siege ? 1.28 : enCours.sol > .3 ? .9 : 1.6), Math.hypot(dx, dz)) + (enCours.statut ? .1 : .27);
-    }
     lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
     if (!enCours && Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
   }
@@ -877,8 +879,8 @@ function yeux(dt) {
   camera.position.set(P.x - Math.sin(lacet) * .1, P.y + 1.68 + pas, P.z - Math.cos(lacet) * .1); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = false;
 }
 function cadrer(dt, t) {
-  mainsVue.visible = premiere && !!arme && etat !== 'menu';
-  if (!premiere || etat === 'menu') { const c = champBase(); if (camera.fov !== c) { camera.fov = c; camera.updateProjectionMatrix(); } }
+  mainsVue.visible = parLesYeux() && !!arme && etat !== 'menu';
+  if (!parLesYeux() || etat === 'menu') { const c = champBase(); if (camera.fov !== c) { camera.fov = c; camera.updateProjectionMatrix(); } }
   if (etat === 'menu') { joueur.m.visible = true; // les trois gendarmes de face, à côté du panneau
     const L = innerWidth, H = innerHeight, etroit = L <= 700;
     camera.position.set(joueur.p.x + .5 + Math.sin(t * .25) * .4, 1.75, joueur.p.z - (etroit ? 8.5 : 6.6)); camera.lookAt(joueur.p.x, 1.35, joueur.p.z);
@@ -886,7 +888,7 @@ function cadrer(dt, t) {
     return;
   }
   if (camera.view?.enabled) camera.clearViewOffset();
-  if (premiere) return yeux(dt);
+  if (parLesYeux()) return yeux(dt);
   if (derriere !== null && !vueAuto && etat === 'jeu' && performance.now() - regardLibre > 1200) { // la caméra se remet derrière le gendarme
     const k = 1 - Math.exp(-2.4 * dt), max = ((stick.x || stick.y) && !demiTour ? .55 : 9) * dt; // à la manette, virage large plutôt qu'un cercle serré
     lacet = angle(lacet + Math.max(-max, Math.min(max, angle(derriere - lacet) * k))); tangage += (.1 - tangage) * k;
