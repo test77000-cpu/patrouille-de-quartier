@@ -66,12 +66,12 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #son{position:fixed;right:16px;top:196px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#son:hover{background:#26407f}
 #placement{position:fixed;inset:0;z-index:4;background:#0a1433e0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:12px;overflow:auto}
 #placement h2{font:800 32px/1.05 var(--t);text-align:center}
-#p-aide{font-size:16px;text-align:center;max-width:62ch}#p-aide.non{color:#ffb3b8;font-weight:600}
-#p-carte{flex:none;width:min(100%,calc(100vh - 215px));min-width:min(100%,260px);aspect-ratio:1;border-radius:10px;border:3px solid #fff;background:#7fb562;touch-action:none;cursor:crosshair}
+#p-aide{display:grid;align-content:center;min-height:2.9em;font-size:16px;text-align:center;max-width:62ch}#p-aide.non{color:#ffb3b8;font-weight:600}
+#p-carte{flex:none;width:min(100%,calc(100vh - 215px));min-width:min(100%,260px);aspect-ratio:1;border-radius:10px;border:3px solid #fff;background:#7fb562;touch-action:none;-webkit-tap-highlight-color:#0000;cursor:crosshair}
 #p-carte text{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;text-anchor:middle;paint-order:stroke;stroke-linejoin:round}
-#p-carte .pion{cursor:grab}#p-carte .poignee{cursor:pointer}
+#p-carte .pion{cursor:pointer}#p-carte .poignee{cursor:grab}
 #p-choix{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-#p-choix button{font-size:18px;padding:8px 14px;gap:9px;background:#26407f;border:3px solid #0000}#p-choix button[aria-pressed=true]{border-color:#fff}
+#p-choix button{font-size:18px;padding:8px 14px;gap:9px;background:#26407f;border:3px solid #0000}#p-choix button[aria-pressed=true]{border-color:#f2c418}
 #p-choix b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff}
 #p-gauche b{background:#2f6fd6}#p-droite b{background:#7a3fc4}
 #p-choix #p-valider{background:var(--rouge);min-width:120px}#p-choix #p-valider:disabled{background:#5a668c;cursor:not-allowed}

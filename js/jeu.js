@@ -126,7 +126,10 @@ addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur',
 const tourner = (dx, dy, k) => { if (!jouable()) return; vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
 const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
 document.addEventListener('mousemove', e => { if (document.pointerLockElement) tourner(e.movementX, e.movementY, .0024); });
-document.addEventListener('pointerlockchange', () => $('aide').hidden = !!document.pointerLockElement || etat !== 'jeu');
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement && plan) { plan.verrou = true; document.exitPointerLock(); } // la capture arrive parfois après l'ouverture de la carte
+  $('aide').hidden = !!document.pointerLockElement || etat !== 'jeu';
+});
 const doigts = new Map();
 $('vue').addEventListener('pointerdown', e => {
   if (!jouable()) return;
@@ -483,20 +486,23 @@ function ouvrirPlacement(groupe) {
   const m = membres(groupe), cx = m.reduce((a, h) => a + h.x, 0) / m.length, cz = m.reduce((a, h) => a + h.z, 0) / m.length;
   etat = 'placement'; touches.clear(); stick.x = stick.y = 0; doigts.clear(); dire();
   const anciens = dispositif?.groupe === groupe ? dispositif.postes : {};
-  plan = { groupe, cx, cz, postes: { [-1]: anciens[-1] && { ...anciens[-1] }, 1: anciens[1] && { ...anciens[1] } }, actif: -1, image: vueDuHaut(cx, cz), geste: null, verrou: !!document.pointerLockElement };
+  plan = { groupe, cx, cz, postes: { [-1]: anciens[-1] && { ...anciens[-1] }, 1: anciens[1] && { ...anciens[1] } }, actif: null /* gendarme sélectionné */, image: vueDuHaut(cx, cz), geste: null, verrou: !!document.pointerLockElement };
   if (plan.verrou) document.exitPointerLock();
   $('replacer').hidden = true; $('placement').hidden = false; conseil(); dessinerPlan();
 }
 function conseil(refus) {
+  const geste = tactile ? 'Touche' : 'Clique sur', c = plan.actif, reste = [-1, 1].filter(k => !plan.postes[k]);
   $('p-aide').classList.toggle('non', !!refus);
-  $('p-aide').textContent = refus ?? (tactile ? 'Touche la carte pour placer un gendarme, puis glisse pour choisir où il regarde.' : 'Clique sur la carte pour placer un gendarme. Garde le bouton enfoncé et glisse pour choisir où il regarde.');
+  $('p-aide').textContent = refus ?? (c ? `${geste} la carte à l'endroit où poser le ${NOMS[c][0].toLowerCase()}.`
+    : reste.length ? `${geste} le bouton ${reste.map(k => NOMS[k][2]).join(' ou ')} sous la carte pour sélectionner un gendarme.`
+      : `${geste} un pion pour le déplacer. Tire son point blanc pour changer la direction de son regard.`);
 }
 const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
   && libre(x, z, .38) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > .8 && !(plan.groupe === 'voiture' && [1, -1].some(c => { const p = placeJoueur(c); return Math.hypot(x - p.x, z - p.z) < .8; })) && !(plan.postes[-cote] && Math.hypot(x - plan.postes[-cote].x, z - plan.postes[-cote].z) < .8);
 const versCible = (x, z) => { const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return Math.atan2(h.x - x, h.z - z); };
 function poser(cote, x, z, cap) {
   if (!placeLibre(x, z, cote)) { conseil('Cette place est occupée ou hors de portée. Choisis un autre endroit.'); return false; }
-  plan.postes[cote] = { x, z, cap: cap ?? versCible(x, z) }; conseil(); return true;
+  plan.postes[cote] = { x, z, cap: cap ?? (plan.postes[cote]?.tourne ? plan.postes[cote].cap : versCible(x, z)), tourne: plan.postes[cote]?.tourne }; conseil(); return true;
 }
 function dessinerPlan() {
   const X = x => x - plan.cx + TAILLE / 2, Z = z => z - plan.cz + TAILLE / 2, u = TAILLE / ($('p-carte').clientWidth || 400); // u = un pixel, en mètres
@@ -507,13 +513,22 @@ function dessinerPlan() {
   if (plan.groupe === 'voiture') { const [ax, az] = surVoiture(0, 2.3); h += texte(X(ax), Z(az) - 8 * u, 'Avant'); for (const c of [1, -1]) { const p = placeJoueur(c); h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r=".45" fill="none" stroke="#fff" stroke-width="${2 * u}" stroke-dasharray="${4 * u}"/>`; } }
   for (const p of membres(plan.groupe)) h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="${p.siege ? .34 : .55}" fill="none" stroke="#e3323f" stroke-width="${3 * u}"/>` + texte(X(p.x) + (p.siege ? -p.siege * 46 * u : 0), Z(p.z) + (p.siege ? 5 * u : .55 + 17 * u), p.role);
   const P = joueur.p; h += `<g transform="translate(${X(P.x)} ${Z(P.z)}) rotate(${-joueur.cap * 57.2958})"><path d="M0-.75.55.6 0 .3-.55.6Z" fill="#e3323f" stroke="#fff" stroke-width="${2 * u}"/></g>` + texte(X(P.x), Z(P.z) + .6 + 17 * u, 'Toi');
-  const R = Math.max(.42, 13 * u), L = R + 20 * u;
+  const R = Math.max(.42, 13 * u);
+  /** Distance du point d'orientation : loin du pion, pour que le pouce ne le touche pas, mais toujours dans la carte. */
+  let autre = null; const bras = (x, y, dx, dy) => { const m = 14 * u, k = (v, d) => d > 0 ? (TAILLE - m - v) / d : d < 0 ? (m - v) / d : Infinity; const max = Math.min(k(x, dx), k(y, dy));
+    // Les deux gendarmes regardent souvent la même personne : on écarte alors leurs points l'un de l'autre.
+    let mieux = null; for (const l of [70, 104, 48, 125]) { const L = Math.max(R + 34 * u, Math.min(R + l * u, max)), e = autre ? Math.hypot(x + dx * L - autre[0], y + dy * L - autre[1]) / u : 99; if (!mieux || e > mieux.e + 1) mieux = { L, e }; if (e > 44) break; }
+    autre = [x + dx * mieux.L, y + dy * mieux.L]; return mieux.L;
+  };
   for (const c of [-1, 1]) {
-    const p = plan.postes[c]; if (!p) continue; const x = X(p.x), y = Z(p.z), dx = Math.sin(p.cap), dy = Math.cos(p.cap), cone = [-.45, .45].map(a => `${x + Math.sin(p.cap + a) * 4} ${y + Math.cos(p.cap + a) * 4}`);
-    h += `<path d="M${x} ${y}L${cone[0]}A4 4 0 0 0 ${cone[1]}Z" fill="${NOMS[c][1]}" opacity=".3" pointer-events="none"/>
-      <line x1="${x}" y1="${y}" x2="${x + dx * L}" y2="${y + dy * L}" stroke="#fff" stroke-width="${3 * u}"/>
-      <circle class="poignee" data-tourne="${c}" cx="${x + dx * L}" cy="${y + dy * L}" r="${14 * u}" fill="#0000"/><circle cx="${x + dx * L}" cy="${y + dy * L}" r="${6 * u}" fill="#fff" pointer-events="none"/>
-      <g class="pion" data-pion="${c}"><circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="#0000"/><circle cx="${x}" cy="${y}" r="${R}" fill="${NOMS[c][1]}" stroke="#fff" stroke-width="${(plan.actif === c ? 4 : 2) * u}"/><text x="${x}" y="${y + 5.5 * u}" font-size="${16 * u}" fill="#fff">${NOMS[c][2]}</text></g>`;
+    const p = plan.postes[c]; if (!p) continue; const x = X(p.x), y = Z(p.z), dx = Math.sin(p.cap), dy = Math.cos(p.cap), L = bras(x, y, dx, dy);
+    const F = Math.max(4, ...membres(plan.groupe).map(q => Math.hypot(q.x - p.x, q.z - p.z) + 1)); // le champ va plus loin que les personnes contrôlées
+    const cone = [-.45, .45].map(a => `${x + Math.sin(p.cap + a) * F} ${y + Math.cos(p.cap + a) * F}`), oriente = !plan.actif || plan.actif === c, choisi = plan.actif === c;
+    h += `<path d="M${x} ${y}L${cone[0]}A${F} ${F} 0 0 0 ${cone[1]}Z" fill="${NOMS[c][1]}" opacity=".3" pointer-events="none"/>
+      ${oriente ? `<line x1="${x}" y1="${y}" x2="${x + dx * L}" y2="${y + dy * L}" stroke="#fff" stroke-width="${3 * u}"/>
+      <circle class="poignee" data-tourne="${c}" cx="${x + dx * L}" cy="${y + dy * L}" r="${24 * u}" fill="#0000"/><circle cx="${x + dx * L}" cy="${y + dy * L}" r="${9 * u}" fill="#fff" stroke="${NOMS[c][1]}" stroke-width="${3 * u}" pointer-events="none"/>` : ''}
+      ${choisi ? `<circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="none" stroke="#f2c418" stroke-width="${4 * u}" pointer-events="none"/>` : ''}
+      <g class="pion" data-pion="${c}"><circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="#0000"/><circle cx="${x}" cy="${y}" r="${R}" fill="${NOMS[c][1]}" stroke="#fff" stroke-width="${2 * u}"/><text x="${x}" y="${y + 5.5 * u}" font-size="${16 * u}" fill="#fff">${NOMS[c][2]}</text></g>`;
   }
   const e = 5; h += `<path d="M.8 ${TAILLE - .8}h${e}" stroke="#fff" stroke-width="${4 * u}"/>` + texte(.8 + e / 2, TAILLE - 1 - 5 * u, '5 m');
   $('p-carte').innerHTML = h;
@@ -524,30 +539,33 @@ const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-
 $('p-carte').addEventListener('pointerdown', e => {
   if (!plan) return; e.preventDefault();
   const [x, z] = surPlan(e), pion = e.target.closest?.('[data-pion]')?.dataset.pion, tourne = e.target.dataset?.tourne;
-  if (pion) { plan.actif = +pion; plan.geste = { type: 'bouge' }; }
-  else if (tourne) { plan.actif = +tourne; plan.geste = { type: 'tourne' }; }
-  else { // le prochain gendarme non placé est choisi d'office
-    if (plan.postes[plan.actif] && !plan.postes[-plan.actif]) plan.actif = -plan.actif;
-    if (poser(plan.actif, x, z)) plan.geste = { type: 'pose' };
-  }
+  // Un pion se sélectionne d'un clic, puis se pose d'un second clic : il ne se fait pas glisser. Seul le point blanc se tire.
+  if (tourne) plan.geste = { cote: +tourne };
+  else plan.geste = { pion: +pion || 0, x, z, X: e.clientX, Y: e.clientY };
   try { $('p-carte').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
-  dessinerPlan();
 });
 $('p-carte').addEventListener('pointermove', e => {
-  if (!plan?.geste) return; const [x, z] = surPlan(e), p = plan.postes[plan.actif], d = Math.hypot(x - p.x, z - p.z);
-  if (plan.geste.type === 'bouge') { if (placeLibre(x, z, plan.actif)) { p.x = x; p.z = z; } }
-  else if (d > (plan.geste.type === 'pose' ? .8 : .2)) p.cap = Math.atan2(x - p.x, z - p.z);
-  dessinerPlan();
+  const c = plan?.geste?.cote; if (!c) return; const [x, z] = surPlan(e), p = plan.postes[c];
+  if (Math.hypot(x - p.x, z - p.z) > .3) { p.cap = Math.atan2(x - p.x, z - p.z); p.tourne = true; dessinerPlan(); }
 });
-for (const n of ['pointerup', 'pointercancel']) $('p-carte').addEventListener(n, () => { if (plan) plan.geste = null; });
-for (const [id, c] of [['p-gauche', -1], ['p-droite', 1]]) $(id).onclick = () => { plan.actif = c; dessinerPlan(); };
+$('p-carte').addEventListener('pointercancel', () => { if (plan) plan.geste = null; });
+$('p-carte').addEventListener('pointerup', e => {
+  const g = plan?.geste; if (!g) return; plan.geste = null;
+  if (g.cote || Math.hypot(e.clientX - g.X, e.clientY - g.Y) > 24) return; // orientation, ou doigt qui a glissé
+  if (g.pion) selectionner(plan.actif === g.pion ? null : g.pion);
+  else if (!plan.actif) conseil();
+  else if (poser(plan.actif, g.x, g.z)) selectionner(null);
+});
+function selectionner(c) { plan.actif = c; conseil(); dessinerPlan(); }
+for (const [id, c] of [['p-gauche', -1], ['p-droite', 1]]) $(id).onclick = () => selectionner(c);
 /** Au clavier : flèches pour déplacer, Maj + flèches pour tourner, E pour valider. */
 function clavierPlacement(e) {
   if (e.code === 'KeyE') { if (!e.repeat) validerPlacement(); return true; }
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code]; if (!d) return false;
+  if (!plan.actif) plan.actif = plan.postes[-1] && !plan.postes[1] ? 1 : -1;
   const p = plan.postes[plan.actif];
   if (!p) { for (let a = 0; a < 6.3; a += .4) if (placeLibre(joueur.p.x + Math.cos(a) * 1.6, joueur.p.z + Math.sin(a) * 1.6, plan.actif)) { poser(plan.actif, joueur.p.x + Math.cos(a) * 1.6, joueur.p.z + Math.sin(a) * 1.6); break; } }
-  else if (e.shiftKey) p.cap -= (d[0] || d[1]) * .26; else poser(plan.actif, p.x + d[0] * .4, p.z + d[1] * .4, p.cap);
+  else if (e.shiftKey) { p.cap -= (d[0] || d[1]) * .26; p.tourne = true; } else poser(plan.actif, p.x + d[0] * .4, p.z + d[1] * .4);
   dessinerPlan(); return true;
 }
 function validerPlacement() {

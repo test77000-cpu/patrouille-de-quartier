@@ -15,7 +15,7 @@ Puis ouvrir http://localhost:8000
 ## Modes
 
 - **Mode facile** : les autres gendarmes se placent automatiquement.
-- **Mode difficile** : les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour placer un gendarme, glisser pour choisir où il regarde.
+- **Mode difficile** : les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour sélectionner un gendarme, cliquer sur la carte pour le poser, puis tirer son point blanc pour choisir où il regarde.
 
 ## Commandes
 
