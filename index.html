@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Patrouille de quartier</title>
+<meta name="claude:search" content="Jeu 3D à la troisième personne, vue de type Fortnite. Le joueur est un gendarme escorté par deux collègues qui marchent devant lui, à gauche et à droite. Il parcourt un quartier d'immeubles, aborde deux habitants et leur demande leur carte d'identité, qui s'affiche au centre de l'écran. Graphismes low-poly simples.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="vue" aria-label="Vue 3D du quartier"></canvas>
+
+<div id="hud" hidden>
+  <section id="objectifs">
+    <h2>Contrôles <b id="compte">0/2</b></h2>
+    <ul id="liste"></ul>
+  </section>
+  <canvas id="plan" width="340" height="340" aria-label="Plan du quartier"></canvas>
+  <div id="reperes"></div>
+  <p id="aide">Clique dans l'image pour diriger la caméra à la souris</p>
+  <button id="action" hidden><kbd>E</kbd><span>Demander la carte d'identité</span></button>
+  <div id="dialogue" role="status" hidden><strong></strong><p></p></div>
+  <div id="manette"><i></i></div>
+  <button id="saut">Sauter</button>
+</div>
+
+<div id="fond-carte" hidden>
+  <article id="carte" role="dialog" aria-label="Carte d'identité">
+    <header><span class="drapeau"><i></i><i></i><i></i></span><h2>Carte d'identité</h2><em>Document de jeu</em></header>
+    <img id="c-photo" alt="Portrait du titulaire">
+    <dl>
+      <div class="large"><dt>Nom</dt><dd id="c-nom"></dd></div>
+      <div class="large"><dt>Prénoms</dt><dd id="c-prenoms"></dd></div>
+      <div><dt>Sexe</dt><dd id="c-sexe"></dd></div>
+      <div><dt>Nationalité</dt><dd id="c-nat"></dd></div>
+      <div><dt>Naissance</dt><dd id="c-date"></dd></div>
+      <div><dt>Lieu</dt><dd id="c-lieu"></dd></div>
+      <div><dt>N° du document</dt><dd id="c-num"></dd></div>
+      <div><dt>Expiration</dt><dd id="c-exp"></dd></div>
+    </dl>
+    <svg id="c-barres" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Faux code-barres décoratif"></svg>
+  </article>
+  <button id="rendre"><kbd>E</kbd><span>Rendre la carte</span></button>
+</div>
+
+<main id="menu">
+  <h1>Patrouille de quartier</h1>
+  <p>Deux habitants attendent&nbsp;: l'un au pied du bâtiment A, l'autre au milieu de la place. Va à leur rencontre et demande-leur leur carte d'identité.</p>
+  <button id="jouer" disabled>Chargement…</button>
+  <ul class="touches clavier">
+    <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer</li>
+    <li><kbd>Souris</kbd> ou <kbd>←</kbd><kbd>→</kbd> regarder</li>
+    <li><kbd>Maj</kbd> courir</li>
+    <li><kbd>Espace</kbd> sauter</li>
+    <li><kbd>E</kbd> parler</li>
+  </ul>
+  <p class="touches tactile">Pouce gauche pour marcher, pouce droit pour regarder.</p>
+</main>
+<script type="module" src="js/jeu.js"></script>
+</body>
+</html>

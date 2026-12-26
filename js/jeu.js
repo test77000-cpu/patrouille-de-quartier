@@ -1,0 +1,319 @@
+import * as THREE from 'three';
+import { creerGendarme, creerHabitant, creerPetiteCarte } from './modeles.js';
+import { creerMonde, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
+
+const $ = id => document.getElementById(id);
+const MARCHE = 3.6, COURSE = 7.4, PORTEE = 3.6;
+const ECART = 1.45, AVANCE = 2.7;              // position des collègues : côté, avance
+// Dispositif de contrôle : les collègues se postent derrière la personne, à ANGLE de l'axe joueur -> personne.
+const ANGLE = Math.PI / 3, RAYON = 1.7, AVANCEE = 2 /* mètres de plus vers l'extérieur pour celui de droite */, APPROCHE = 5, DEPART = 6.2;
+const tactile = matchMedia('(pointer:coarse)').matches;
+const amorti = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+let rendu;
+try { rendu = new THREE.WebGLRenderer({ canvas: $('vue'), antialias: true }); }
+catch (e) { $('jouer').textContent = 'La 3D (WebGL) est désactivée dans ce navigateur'; throw e; }
+rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+
+await Promise.race([document.fonts?.load('800 40px "Barlow Condensed"').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+
+/* ---------- Scène ---------- */
+const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#bfe2f3', 55, 190);
+const camera = new THREE.PerspectiveCamera(62, 1, .1, 420);
+const ciel = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'varying float h;void main(){gl_FragColor=vec4(mix(vec3(.75,.89,.95),vec3(.22,.56,.86),smoothstep(0.,.55,h)),1.);}' })); scene.add(ciel);
+const lumieres = s => { const h = new THREE.HemisphereLight('#dcefff', '#a89f7c', 1.75), d = new THREE.DirectionalLight('#fff0d2', 2.5); s.add(h, d, d.target); return d; };
+const soleil = lumieres(scene); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048);
+Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 }); soleil.shadow.normalBias = .05;
+creerMonde(scene);
+const nuage = new THREE.MeshBasicMaterial({ color: '#fff', fog: false });
+for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), nuage); const a = i * .7 + 1; m.position.set(Math.cos(a) * 270 + j * 13, 105 + (i * 37 % 45) + (j % 2) * 5, Math.sin(a) * 270 + j * 6); m.scale.set(16, 6 + j % 2 * 3, 11); scene.add(m); }
+
+/* ---------- Personnages ---------- */
+const joueur = { m: creerGendarme({ chef: true }), p: new THREE.Vector3(0, 0, 45), vy: 0, vitesse: 0, cap: 0 }; // cap : direction du corps, indépendante de la caméra
+const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
+  { cote: 1, m: creerGendarme({ peau: '#8f5d40', cheveux: '#17120f' }), lat: ECART, av: AVANCE },
+  { cote: -1, m: creerGendarme({ peau: '#efc3a2', cheveux: '#b67a3c', chignon: true }), lat: -ECART, av: AVANCE },
+].map(c => ({ ...c, avant: new THREE.Vector3(), vitesse: 0 }));
+scene.add(joueur.m, ...collegues.map(c => c.m));
+const gens = HABITANTS.map(h => {
+  const m = creerHabitant(h.look); m.position.set(h.x, .05, h.z); m.rotation.y = h.angle; scene.add(m);
+  obstacles.push({ x: h.x, z: h.z, r: .35, h: 0 });
+  const repere = document.createElement('div'); repere.append(document.createElement('span')); $('reperes').append(repere);
+  const li = document.createElement('li'); li.textContent = h.lieu; $('liste').append(li);
+  return { ...h, m, repere, li, fait: false, geste: 0, photo: portrait(h.look) };
+});
+/** La photo de la carte est une vraie photo du modèle 3D : elle suivra les modèles Blender. */
+function portrait(look) {
+  const s = new THREE.Scene(); s.background = new THREE.Color('#dfe6ea'); lumieres(s).position.set(1, 1.5, 3);
+  s.add(creerHabitant(look));
+  const c = new THREE.PerspectiveCamera(22, .75, .1, 10); c.position.set(0, 1.72, 1.75); c.lookAt(0, 1.7, 0);
+  rendu.setPixelRatio(1); rendu.setSize(360, 480, false); rendu.render(s, c); return $('vue').toDataURL('image/png');
+}
+const petite = creerPetiteCarte(); petite.visible = false; scene.add(petite);
+
+function animer(m, v, dt, t, enLair = false) {
+  const u = m.userData, o = u.os, n = Math.min(1, v / 2), c = Math.min(1, Math.max(0, (v - 4) / 3));
+  u.phase += dt * (v < .1 ? 0 : 4.6 + v * 1.05); u.n = amorti(u.n ?? 0, n, 12, dt);
+  const s = Math.sin(u.phase), a = u.n * (.5 + c * .4);
+  o.jambeG.rotation.x = enLair ? -.7 : -s * a; o.jambeD.rotation.x = enLair ? .25 : s * a;
+  o.genouG.rotation.x = enLair ? 1 : u.n * Math.max(0, Math.cos(u.phase + 3.14)) * (.7 + c * .7); o.genouD.rotation.x = enLair ? .7 : u.n * Math.max(0, Math.cos(u.phase)) * (.7 + c * .7);
+  o.brasG.rotation.x = s * a * .9; o.brasD.rotation.x = -s * a * .9; o.brasG.rotation.z = .1; o.brasD.rotation.z = -.1;
+  o.coudeG.rotation.x = o.coudeD.rotation.x = -.18 - u.n * .25 - c * .9;
+  o.corps.position.y = .92 + Math.abs(Math.cos(u.phase)) * .035 * u.n + Math.sin(t * 1.8 + m.id) * .004; o.corps.rotation.x = c * .14;
+}
+
+/* ---------- Entrées ---------- */
+// e.code désigne la position physique : KeyW/A/S/D = ZQSD sur un clavier AZERTY.
+let etat = 'menu', lacet = 0, tangage = .1;
+const touches = new Set(), stick = { x: 0, y: 0 };
+const jouable = () => etat !== 'menu';
+addEventListener('keydown', e => {
+  if (!jouable()) return;
+  if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  touches.add(e.code);
+  if (e.code === 'KeyE') { e.preventDefault(); agir(); }
+  if (e.code === 'Space') sauter();
+  if (e.code === 'Escape' && etat === 'carte') rendreCarte();
+});
+addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
+const tourner = (dx, dy, k) => { if (!jouable()) return; lacet = angle(lacet - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
+const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
+document.addEventListener('mousemove', e => { if (document.pointerLockElement) tourner(e.movementX, e.movementY, .0024); });
+document.addEventListener('pointerlockchange', () => $('aide').hidden = !!document.pointerLockElement);
+const doigts = new Map();
+$('vue').addEventListener('pointerdown', e => {
+  if (!jouable()) return;
+  if (document.pointerLockElement) { if (etat === 'carte') rendreCarte(); return; }
+  if (e.pointerType === 'mouse') verrouiller();
+  try { $('vue').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
+  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, marche: e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 });
+});
+$('vue').addEventListener('pointermove', e => {
+  const d = doigts.get(e.pointerId); if (!d || document.pointerLockElement) return;
+  if (d.marche) { const x = (e.clientX - d.x0) / 50, y = (e.clientY - d.y0) / 50, n = Math.max(1, Math.hypot(x, y)); stick.x = x / n; stick.y = y / n; }
+  else tourner(e.clientX - d.x, e.clientY - d.y, .005);
+  d.x = e.clientX; d.y = e.clientY;
+});
+for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e => { if (doigts.get(e.pointerId)?.marche) stick.x = stick.y = 0; doigts.delete(e.pointerId); });
+$('action').onclick = () => agir(); $('saut').onclick = () => sauter();
+$('fond-carte').onclick = () => rendreCarte();
+$('jouer').onclick = () => { commencer(); if (!tactile) verrouiller(); };
+function commencer() { etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; $('jouer').blur(); }
+function sauter() { if (etat === 'jeu' && joueur.p.y === 0) joueur.vy = 5.6; }
+
+/* ---------- Contrôle d'identité ---------- */
+let cible = null, enCours = null, vol = null;
+const pause = s => new Promise(r => setTimeout(r, s * 1000));
+function dire(qui, texte) { $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = texte; } }
+function agir() { if (etat === 'carte') rendreCarte(); else if (etat === 'jeu' && cible) demander(cible); }
+/** Faux code-barres : des barres tirées au hasard à partir du numéro, sans aucune donnée ni norme réelle. */
+function codeBarres(num) {
+  let r = 7, x = 6, barres = ''; for (const c of num) r = (r * 31 + c.charCodeAt(0)) % 2147483647;
+  const alea = n => (r = r * 16807 % 2147483647) % n + 1;
+  while (x < 290) { const l = alea(3); barres += `<rect x="${x}" y="3" width="${l}" height="24"/>`; x += l + alea(3); }
+  $('c-barres').setAttribute('viewBox', `0 0 ${x + 4} 30`); $('c-barres').innerHTML = barres;
+}
+async function demander(h) {
+  etat = 'dialogue'; enCours = h;
+  dire('Vous', "Bonjour, gendarmerie nationale. Votre carte d'identité, s'il vous plaît."); await pause(1.9);
+  dire('Habitant', h.voix); h.tend = true; await pause(.55);
+  petite.visible = true; await pause(1);
+  vol = { t: 0, de: petite.position.clone() }; await pause(.5);
+  petite.visible = false; vol = null; h.tend = false; dire();
+  const c = h.carte; for (const k in c) $('c-' + k).textContent = c[k];
+  codeBarres(c.num); $('c-photo').src = h.photo; $('fond-carte').hidden = false; etat = 'carte';
+}
+async function rendreCarte() {
+  if (etat !== 'carte') return;
+  const h = enCours; etat = 'dialogue'; $('fond-carte').hidden = true;
+  h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
+  dire('Vous', 'Merci, tout est en ordre. Bonne journée !'); etat = 'jeu'; enCours = null; await pause(2.2);
+  if (etat !== 'jeu') return;
+  if (tous) { dire('Radio', 'Les deux contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
+  if (etat === 'jeu') dire();
+}
+function majObjectifs() { gens.forEach(g => g.li.classList.toggle('fait', g.fait)); $('compte').textContent = `${gens.filter(g => g.fait).length}/${gens.length}`; }
+
+/* ---------- Boucle ---------- */
+const V = new THREE.Vector3(), W = new THREE.Vector3();
+let formation = 0; // direction de l'escorte, suit le corps du joueur
+/** Meilleure place libre devant le joueur : on réduit l'avance, puis l'écart. */
+function placeCollegue(cote, sx, cx) {
+  for (const e of [1, .75, .5]) for (let av = AVANCE; av >= .3; av -= .3) {
+    const l = cote * ECART * e; let ok = true;
+    for (let t = 1; t > .3 && ok; t -= .2) ok = libre(joueur.p.x + (cx * l - sx * av) * t, joueur.p.z + (-sx * l - cx * av) * t, .33);
+    if (ok) return [l, av];
+  }
+  return [cote * .6, .35];
+}
+/** Fait marcher un collègue vers (tx,tz) en contournant la personne et le joueur. Renvoie la distance restante. */
+function marcherVers(g, tx, tz, vmax, dt) {
+  const A = g.avant; let dx = tx - A.x, dz = tz - A.z; const reste = Math.hypot(dx, dz);
+  if (reste < .02) return reste;
+  dx /= reste; dz /= reste; let ux = dx, uz = dz;
+  for (const o of [...gens, joueur.p]) {
+    const ox = o.x - A.x, oz = o.z - A.z, long = ox * dx + oz * dz, ecart = ox * dz - oz * dx; // ecart : de quel côté est l'obstacle
+    if (long > 0 && long < Math.min(reste, 2.2) && Math.abs(ecart) < .85) { const k = (ecart > 0 ? -1 : 1) * (1 - Math.abs(ecart) / .85) * 1.6; ux += dz * k; uz -= dx * k; }
+  }
+  const n = Math.hypot(ux, uz) || 1, pas = Math.min(reste, Math.min(vmax, .5 + reste * 4) * dt);
+  A.x += ux / n * pas; A.z += uz / n * pas; repousser(A, .33, .33);
+  return reste;
+}
+let controle = null; // personne actuellement encadrée
+let guetteur = 1;    // côté du collègue tourné vers l'extérieur ou vers la porte (+1 droite, -1 gauche)
+const porteProche = h => PORTES.find(p => Math.hypot(p.x - h.x, p.z - h.z) < 6);
+/** Poste face à la porte : entre elle et la personne, ou devant elle si le joueur occupe déjà la place. */
+function posteDePorte(p, h) {
+  const d = Math.hypot(p.x - h.x, p.z - h.z), devant = (l, a) => [p.x + p.nx * a - p.nz * l, p.z + p.nz * a + p.nx * l];
+  const choix = [[h.x + (p.x - h.x) / d * 2, h.z + (p.z - h.z) / d * 2], devant(0, 1.8), devant(-1.6, 1.6), devant(1.6, 1.6)];
+  return choix.find(([x, z]) => libre(x, z, .35) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > 1.2) ?? choix[1];
+}
+function bouger(dt, t) {
+  let x = 0, y = 0;
+  if (etat === 'jeu') {
+    const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0;
+    x = k('KeyD') - k('KeyA') + stick.x; y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y;
+    lacet = angle(lacet + (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt);
+  }
+  const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
+  const court = touches.has('ShiftLeft') || touches.has('ShiftRight') || (tactile && n > .95), v = court ? COURSE : MARCHE;
+  const s = Math.sin(lacet), c = Math.cos(lacet), P = joueur.p, ax = P.x, az = P.z;
+  P.x += (c * x + s * y) * v * dt; P.z += (-s * x + c * y) * v * dt; repousser(P, .45, 1.15);
+  joueur.vitesse = amorti(joueur.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
+  joueur.vy -= 15 * dt; P.y += joueur.vy * dt; if (P.y <= 0) { P.y = 0; joueur.vy = 0; }
+  joueur.m.position.set(P.x, P.y + .05, P.z); 
+  // Le corps regarde dans le sens de la marche ; à l'arrêt près de quelqu'un, il se tourne vers lui.
+  const qui = enCours ?? cible; let vise = joueur.cap;
+  if (n > .05) vise = Math.atan2(-(c * x + s * y), s * x - c * y); else if (qui) vise = Math.atan2(P.x - qui.x, P.z - qui.z);
+  joueur.cap = angle(joueur.cap + angle(vise - joueur.cap) * (1 - Math.exp(-12 * dt))); joueur.m.rotation.y = joueur.cap + Math.PI;
+  animer(joueur.m, joueur.vitesse, dt, t, P.y > .05);
+
+  formation = angle(formation + angle(joueur.cap - formation) * (1 - Math.exp(-5 * dt)));
+  const sf = Math.sin(formation), cf = Math.cos(formation);
+  const dist = h => Math.hypot(h.x - P.x, h.z - P.z);
+  if (controle && dist(controle) > DEPART && etat === 'jeu') controle = null;
+  if (!controle) { controle = gens.find(h => dist(h) < APPROCHE) ?? null; }
+  const porte = controle && porteProche(controle);
+  if (!porte) guetteur = 1;
+  else { // le collègue du côté de la porte s'en charge ; marge pour éviter les échanges incessants
+    const d = dist(controle) || 1, cote = (-(controle.z - P.z) * (porte.x - controle.x) + (controle.x - P.x) * (porte.z - controle.z)) / d;
+    if (Math.abs(cote) > .8) guetteur = Math.sign(cote);
+  }
+  for (const g of collegues) {
+    const monde = (l, a) => [P.x + cf * l - sf * a, P.z - sf * l - cf * a], ax = g.avant.x, az = g.avant.z;
+    let cap = formation + Math.PI, regard = 0;
+    if (controle) {
+      g.mode = 'poste';
+      const h = controle, d = dist(h) || 1, fx = (h.x - P.x) / d, fz = (h.z - P.z) / d; // axe joueur -> personne ; sa droite est (-fz, fx)
+      const av = Math.cos(ANGLE), la = Math.sin(ANGLE) * g.cote, vx = fx * av - fz * la, vz = fz * av + fx * la;
+      let ray = RAYON; const guette = g.cote === guetteur, max = guette ? RAYON + AVANCEE : RAYON;
+      while (ray < max - .01 && libre(h.x + vx * (ray + .1), h.z + vz * (ray + .1), .35)) ray += .1; // s'arrête avant un obstacle
+      const but = guette && porte ? posteDePorte(porte, h) : [h.x + vx * ray, h.z + vz * ray];
+      const reste = marcherVers(g, ...but, 5.5, dt);
+      const dx = h.x - g.avant.x, dz = h.z - g.avant.z;
+      if (reste > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
+      else if (!guette) cap = Math.atan2(dx, dz);                                // surveille la personne
+      else if (porte) { cap = Math.atan2(porte.x - g.avant.x, porte.z - g.avant.z); regard = Math.sin(t * .7) * .2; } // surveille la porte
+      else { cap = Math.atan2(-dx, -dz); regard = Math.sin(t * .7) * .55; }       // surveille les alentours
+    } else {
+      const [l, a] = placeCollegue(g.cote, sf, cf);
+      if (g.mode === 'poste') g.mode = 'retour';
+      if (g.mode === 'retour') {
+        if (marcherVers(g, ...monde(l, a), 10, dt) < .5) {
+          g.mode = 'escorte'; const X = g.avant.x - P.x, Z = g.avant.z - P.z; g.lat = cf * X - sf * Z; g.av = -sf * X - cf * Z;
+        } else cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
+      } else {
+        g.lat = amorti(g.lat, l, 6, dt); g.av = amorti(g.av, a, 6, dt);
+        if (!libre(...monde(g.lat, g.av), .25)) { g.lat = amorti(g.lat, l, 30, dt); g.av = amorti(g.av, a, 30, dt); }
+        const [X, Z] = monde(g.lat, g.av); g.avant.set(X, 0, Z);
+      }
+      if (g.vitesse < .5) regard = Math.sin(t * .6 + g.cote) * .35;
+    }
+    const d = Math.hypot(g.avant.x - ax, g.avant.z - az);
+    g.vitesse = amorti(g.vitesse, d < 3 ? d / dt : 0, 10, dt);
+    g.m.position.set(g.avant.x, .05, g.avant.z);
+    g.cap = (g.cap ?? cap) + angle(cap - (g.cap ?? cap)) * (1 - Math.exp(-(g.mode === 'escorte' ? 25 : 9) * dt)); g.m.rotation.y = g.cap;
+    animer(g.m, g.vitesse < .15 ? 0 : g.vitesse, dt, t);
+    const T = g.m.userData.os.tete.rotation; T.y = amorti(T.y, regard, 6, dt);
+  }
+}
+function vivre(dt, t) {
+  cible = null; let mieux = PORTEE;
+  for (const h of gens) {
+    const dx = joueur.p.x - h.x, dz = joueur.p.z - h.z, d = Math.hypot(dx, dz), o = h.m.userData.os;
+    if (d < mieux && etat === 'jeu') { mieux = d; cible = h; }
+    const vers = d < 7 ? Math.atan2(dx, dz) : h.angle;
+    h.m.rotation.y += angle(vers - h.m.rotation.y) * (1 - Math.exp(-5 * dt));
+    animer(h.m, 0, dt, t);
+    h.geste = amorti(h.geste, h.tend ? 1 : 0, 9, dt);
+    const att = 1 - h.geste, loin = d < 7 ? 0 : 1; h.loin = amorti(h.loin ?? 1, loin, 5, dt);
+    o.brasD.rotation.x = -1.25 * h.geste - .5 * h.loin * att; o.coudeD.rotation.x = -.2 - 1.45 * h.loin * att; // regarde l'heure en attendant
+    o.tete.rotation.x = .3 * h.loin; o.tete.rotation.y = Math.sin(t * .5 + h.x) * .5 * h.loin;
+    o.corps.rotation.z = Math.sin(t * .9 + h.x) * .025;
+    if (h === enCours && petite.visible) {
+      if (!vol) { o.mainD.getWorldPosition(petite.position); petite.position.y += .07; petite.quaternion.copy(camera.quaternion); }
+      else { vol.t = Math.min(1, vol.t + dt / .5); camera.getWorldDirection(V); W.copy(camera.position).addScaledVector(V, .5); petite.position.lerpVectors(vol.de, W, vol.t ** 2); petite.quaternion.copy(camera.quaternion); }
+    }
+  }
+  $('action').hidden = !cible;
+}
+let recul = 4.4, epaule = .6, biais = 0; // pendant un contrôle, la caméra s'écarte à droite et pivote pour montrer tout le monde
+const dansMur = (X, Z) => obstacles.some(o => o.mur && X > o.x0 - .3 && X < o.x1 + .3 && Z > o.z0 - .3 && Z < o.z1 + .3);
+function cadrer(dt, t) {
+  if (etat === 'menu') { // les trois gendarmes de face, à côté du panneau
+    const L = innerWidth, H = innerHeight, etroit = L <= 700;
+    camera.position.set(joueur.p.x + .5 + Math.sin(t * .25) * .4, 1.75, joueur.p.z - (etroit ? 8.5 : 6.6)); camera.lookAt(joueur.p.x, 1.35, joueur.p.z);
+    if (etroit) camera.setViewOffset(L, H, 0, H * .27, L, H); else camera.setViewOffset(L, H, -Math.min(430, L * .44) / 2, 0, L, H);
+    return;
+  }
+  if (camera.view?.enabled) camera.clearViewOffset();
+  const face = cible || etat !== 'jeu'; epaule = amorti(epaule, face ? 2.7 : .6, 3, dt); biais = amorti(biais, face ? .3 : 0, 3, dt);
+  const s = Math.sin(lacet), c = Math.cos(lacet);
+  while (epaule > .3 && dansMur(joueur.p.x + c * epaule, joueur.p.z - s * epaule)) epaule -= .1;
+  const h = Math.cos(tangage), P = joueur.p, ox = P.x + c * epaule, oz = P.z - s * epaule, oy = P.y * .7 + 1.8;
+  let k = 4.4; // la caméra se rapproche si un mur la gêne
+  for (let d = .4; d <= 4.4; d += .2) { const X = ox + s * h * d, Z = oz + c * h * d, Y = oy + Math.sin(tangage) * d; if (Y < .3 || dansMur(X, Z)) { k = d - .2; break; } }
+  recul = k < recul ? k : amorti(recul, k, 5, dt);
+  camera.position.set(ox + s * h * recul, oy + Math.sin(tangage) * recul, oz + c * h * recul);
+  camera.rotation.set(-tangage, lacet + biais, 0, 'YXZ'); joueur.m.visible = recul > .9;
+}
+function afficher() {
+  for (const h of gens) {
+    V.set(h.x, 2.35, h.z).project(camera); const r = h.repere;
+    r.hidden = h.fait || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible;
+    if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
+  }
+  const x = $('plan').getContext('2d'), k = 340 / 108, X = a => (a + 54) * k, Z = a => (a + 54) * k;
+  x.fillStyle = '#7fb562'; x.fillRect(0, 0, 340, 340); x.fillStyle = '#e3cfae'; x.fillRect(X(-19), Z(-19), 38 * k, 38 * k);
+  x.fillStyle = '#d9d2c4'; x.fillRect(X(-3), Z(19), 6 * k, 11 * k); x.fillStyle = '#565b66'; x.fillRect(0, Z(31.5), 340, 9 * k);
+  for (const o of obstacles) if (o.mur) { x.fillStyle = '#0f1d45'; x.fillRect(X(o.x0), Z(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
+  const point = (a, b, r, c) => { x.beginPath(); x.arc(X(a), Z(b), r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke(); };
+  for (const h of gens) point(h.x, h.z, 10, h.fait ? '#5b9fce' : '#e3323f');
+  for (const g of collegues) point(g.avant.x, g.avant.z, 5, '#2f6fd6');
+  x.save(); x.translate(X(joueur.p.x), Z(joueur.p.z)); x.rotate(-joueur.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
+}
+function taille() { rendu.setPixelRatio(Math.min(devicePixelRatio, 2)); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 74 : 62; camera.updateProjectionMatrix(); }
+addEventListener('resize', taille); taille();
+
+let avant = performance.now();
+function image(ms) {
+  const dt = Math.min(.05, Math.max(.001, (ms - avant) / 1000)), t = ms / 1000; avant = ms;
+  bouger(dt, t); vivre(dt, t); cadrer(dt, t);
+  const p = joueur.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x + 34, 62, p.z + 38);
+  ciel.position.copy(camera.position); camera.updateMatrixWorld(); if (jouable()) afficher();
+  rendu.render(scene, camera); requestAnimationFrame(image);
+}
+/* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
+const chaud = window.claude?.hot;
+chaud?.snapshot?.(() => ({ joue: jouable(), x: joueur.p.x, z: joueur.p.z, lacet, faits: gens.map(g => g.fait) }));
+function demarrer(d = {}) {
+  if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => g.fait = !!d.faits?.[i]); majObjectifs(); commencer(); }
+  $('jouer').disabled = false; $('jouer').textContent = 'Commencer la patrouille'; requestAnimationFrame(image);
+}
+chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
+// Accès pour les tests et la console
+window.jeu = { joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
