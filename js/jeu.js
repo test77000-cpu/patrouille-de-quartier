@@ -354,7 +354,7 @@ function enFace() {
   return qui;
 }
 const matFil = new THREE.MeshBasicMaterial({ color: '#dfe9ff' }), fils = [-1, 1].map(cote => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.0035, .0035, 1, 5), matFil); m.visible = false; m.userData.cote = cote; scene.add(m); return m; });
-const eclair = new THREE.PointLight('#9fc4ff', 0, 5); scene.add(eclair);
+const eclair = new THREE.PointLight('#9fc4ff', 0, 1.2); scene.add(eclair);
 let decharge = null; // { h, t } : les fils sont tendus entre le Taser et la personne
 function tirer() {
   const h = enFace(); if (!h) return;
@@ -377,18 +377,21 @@ function bruit(duree, freq, volume, debut = 0) {
   const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq; g.gain.value = volume; s.connect(f).connect(g).connect(audio.destination); s.start(audio.currentTime + debut);
 }
 function sonTaser() { bruit(.12, 900, .9); for (let i = 0; i < 26; i++) bruit(.03, 3200, .5, .08 + i * .055); }
+/** Point visé au Taser : le ventre. Il suit le corps pendant la chute. */
+const VENTRE = 1.04;
+function ventre(h, v, ecart = 0) { h.m.updateWorldMatrix(true, false); return h.m.localToWorld(v.set(ecart, VENTRE + ecart * .6, .12)); }
 function suivreTir(dt, t) {
   recharge = Math.max(0, recharge - dt); const vise = enFace();
-  $('tirer').hidden = !vise; $('viseur').hidden = !(premiere && arme && jouable()); $('viseur').classList.toggle('pret', !!vise);
+  $('tirer').hidden = !vise; $('viseur').hidden = !(premiere && arme && jouable() && !recharge); $('viseur').classList.toggle('pret', !!vise);
+  if (vise) { camera.updateMatrixWorld(); ventre(vise, V).project(camera); $('viseur').style.transform = `translate(${V.x / 2 * innerWidth}px,${-V.y / 2 * innerHeight}px)`; } else $('viseur').style.transform = '';
   $('armement').lastElementChild.textContent = arme === 'taser' ? 'Taser en main' : arme ? 'PA en main' : 'Armement'; $('armement').hidden = etat !== 'jeu' && etat !== 'dialogue';
   if ($('armement').hidden) $('armes').hidden = true;
   if (decharge && (decharge.t += dt) > 1.6) decharge = null;
-  eclair.intensity = decharge ? 3 + 5 * Math.random() : 0;
+  eclair.intensity = decharge ? .1 + .25 * Math.random() : 0;
   for (const f of fils) {
     f.visible = !!decharge; if (!decharge) continue;
     const a = premiere ? enVue.taser : enMain.taser; a.updateWorldMatrix(true, false); a.localToWorld(V.set(f.userData.cote * .01, .05, .115));
-    decharge.h.m.userData.os.corps.getWorldPosition(W); if (!Number.isFinite(W.x)) continue;
-    const h = decharge.h, y = 1.25 * (1 - h.sol) + .2, l = 1.2 * h.sol; W.set(h.x + Math.sin(h.m.rotation.y) * l + f.userData.cote * .07, y + f.userData.cote * .1, h.z + Math.cos(h.m.rotation.y) * l); eclair.position.copy(W);
+    ventre(decharge.h, W, f.userData.cote * .05); eclair.position.copy(W);
     const L = V.distanceTo(W); f.position.copy(V).add(W).multiplyScalar(.5); f.scale.set(1, L, 1); f.quaternion.setFromUnitVectors(HAUT, W.sub(V).normalize());
   }
 }
@@ -397,8 +400,9 @@ const HAUT = new THREE.Vector3(0, 1, 0);
 function tenirArme(dt, marche) {
   const o = joueur.m.userData.os, face = arme && !marche && (enCours ?? cible ?? enFace() ?? auSol()); mire = amorti(mire, face && !face.siege ? 1 : 0, 7, dt);
   joueur.arme = amorti(joueur.arme ?? 0, arme ? 1 : 0, 9, dt); const k = joueur.arme, m = mire, mix = (n, x, z = 0) => { const q = o[n].rotation; q.x += (x - q.x) * k; q.z += (z - q.z) * k; };
-  if (k > .01) { mix('brasD', -.41 - .71 * m, .28 - .09 * m); mix('coudeD', -.47 - .03 * m, .09 + .16 * m); mix('brasG', -.6 - .68 * m, -.33 + .14 * m); mix('coudeG', -.13 - .06 * m, -.12 - .25 * m); } else o.coudeD.rotation.z = o.coudeG.rotation.z = 0;
-  const b = Math.sin(joueur.m.userData.phase) * Math.min(1, joueur.vitesse / 2); mainsVue.position.set(.13 - .03 * m + b * .006, -.235 + .04 * m - Math.abs(b) * .008 - (1 - k) * .3, -.5); mainsVue.rotation.x = .14 * (1 - m);
+  const vise = face && !face.siege ? Math.atan2(1.42 - (face.statut ? .3 : VENTRE), Math.hypot(face.x - joueur.p.x, face.z - joueur.p.z)) : 0, bas = joueur.vise = amorti(joueur.vise ?? 0, vise, 7, dt); // canon incliné vers le ventre
+  if (k > .01) { mix('brasD', -.41 - .71 * m + bas * m, .28 - .09 * m); mix('coudeD', -.47 - .03 * m, .09 + .16 * m); mix('brasG', -.6 - .68 * m + bas * m, -.33 + .14 * m); mix('coudeG', -.13 - .06 * m, -.12 - .25 * m); } else o.coudeD.rotation.z = o.coudeG.rotation.z = 0;
+  const b = Math.sin(joueur.m.userData.phase) * Math.min(1, joueur.vitesse / 2); mainsVue.position.set(.13 - .03 * m + b * .006, -.235 + .04 * m - Math.abs(b) * .008 - (1 - k) * .3, -.5); mainsVue.rotation.x = .14 * (1 - m) + m * Math.max(-.35, Math.min(.35, tangage - bas));
 }
 /** Gestes d'un collègue : à genoux pour menotter, ou main sur les menottes de la personne qu'il tient. */
 function gestes(g, dt) {
@@ -413,7 +417,7 @@ function maitriser(h, dt, t) {
   const o = h.m.userData.os, u = h.m.userData, g = h.gardien; let tremble = 0, plie = 0;
   if (h.statut === 'sol') {
     h.tChute += dt; const c = Math.min(1, Math.max(0, (h.tChute - .45) / .75)); h.sol = c * c; tremble = h.tChute < 1.7 ? 1 : 0; plie = Math.sin(Math.PI * c) * .9;
-    h.m.rotation.y += angle(h.chute - h.m.rotation.y) * (1 - Math.exp(-6 * dt)); animer(h.m, 0, dt, t);
+    if (h.tChute > .45) h.m.rotation.y += angle(h.chute - h.m.rotation.y) * (1 - Math.exp(-6 * dt)); animer(h.m, 0, dt, t);
   } else if (h.statut === 'leve') {
     h.tLeve += dt; const c = Math.min(1, h.tLeve / 1.7), s = c * c * (3 - 2 * c); h.sol = 1 - s; plie = Math.sin(Math.PI * c) * 1.25;
     const [x, z] = devantCollegue(g); h.x = h.pied.x + (x - h.pied.x) * s; h.z = h.pied.z + (z - h.pied.z) * s; animer(h.m, 0, dt, t);
@@ -736,7 +740,7 @@ function vivre(dt, t) {
     if (h.statut) { maitriser(h, dt, t); continue; }
     if (d < mieux && etat === 'jeu') { mieux = d; cible = h; }
     if (h.siege) { asseoir(h, d, dx, dz, dt, t); continue; }
-    const vers = d < 7 ? Math.atan2(dx, dz) : h.angle;
+    const vers = d < 8 ? Math.atan2(dx, dz) : h.angle;
     h.m.rotation.y += angle(vers - h.m.rotation.y) * (1 - Math.exp(-5 * dt));
     animer(h.m, 0, dt, t);
     h.geste = amorti(h.geste, h.tend ? 1 : 0, 9, dt);
