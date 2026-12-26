@@ -35,6 +35,18 @@ const surVoiture = (x, z) => { const s = Math.sin(VOITURE.angle), c = Math.cos(V
 const nuage = new THREE.MeshBasicMaterial({ color: '#fff', fog: false });
 for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), nuage); const a = i * .7 + 1; m.position.set(Math.cos(a) * 270 + j * 13, 105 + (i * 37 % 45) + (j % 2) * 5, Math.sin(a) * 270 + j * 6); m.scale.set(16, 6 + j % 2 * 3, 11); scene.add(m); }
 
+/* Place du joueur pendant le contrôle de la voiture : le long de la portière, un peu en arrière de l'occupant,
+   pour que son regard fasse ANGLE (60 degrés) avec l'axe de la voiture. cote : +1 conducteur, -1 passager. */
+const LE_LONG = 1.5;
+function placeJoueur(cote) {
+  const [x, z] = surVoiture(cote * LE_LONG, -(LE_LONG - .4) / Math.tan(ANGLE));
+  return { x, z, cap: angle(VOITURE.angle + Math.PI - cote * ANGLE) };
+}
+const marques = [1, -1].map(cote => {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.36, .48, 36), new THREE.MeshBasicMaterial({ color: '#2f6fd6', transparent: true, opacity: .85 })), p = placeJoueur(cote);
+  m.rotation.x = -Math.PI / 2; m.position.set(p.x, .075, p.z); m.userData.siege = cote; scene.add(m); return m;
+});
+
 /* ---------- Personnages ---------- */
 const joueur = { m: creerGendarme({ chef: true }), p: new THREE.Vector3(0, 0, 45), vy: 0, vitesse: 0, cap: 0 }; // cap : direction du corps, indépendante de la caméra
 const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
@@ -217,8 +229,12 @@ async function remettre(h, type) {
 }
 
 /* ---------- Déroulé d'un contrôle ---------- */
+let marcheAuto = null;
+/** Le joueur marche jusqu'à sa place le long de la voiture, puis se tourne à 60 degrés vers l'occupant. */
+const allerEnPlace = h => new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 6000); marcheAuto = { ...placeJoueur(h.siege), fin }; });
 async function demander(h) {
-  etat = 'dialogue'; enCours = h;
+  etat = 'dialogue'; enCours = h; dire();
+  if (h.siege) await allerEnPlace(h);
   if (h.siege === -1) return controlerPassager(h);
   if (h.siege === 1) {
     await replique('Vous', 'Bonjour, gendarmerie nationale. Je vais procéder à un contrôle.');
@@ -296,7 +312,7 @@ function conseil(refus) {
   $('p-aide').textContent = refus ?? (tactile ? 'Touche la carte pour placer un gendarme, puis glisse pour choisir où il regarde.' : 'Clique sur la carte pour placer un gendarme. Garde le bouton enfoncé et glisse pour choisir où il regarde.');
 }
 const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
-  && libre(x, z, .38) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > .8 && !(plan.postes[-cote] && Math.hypot(x - plan.postes[-cote].x, z - plan.postes[-cote].z) < .8);
+  && libre(x, z, .38) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > .8 && !(plan.groupe === 'voiture' && [1, -1].some(c => { const p = placeJoueur(c); return Math.hypot(x - p.x, z - p.z) < .8; })) && !(plan.postes[-cote] && Math.hypot(x - plan.postes[-cote].x, z - plan.postes[-cote].z) < .8);
 const versCible = (x, z) => { const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return Math.atan2(h.x - x, h.z - z); };
 function poser(cote, x, z, cap) {
   if (!placeLibre(x, z, cote)) { conseil('Cette place est occupée ou hors de portée. Choisis un autre endroit.'); return false; }
@@ -308,7 +324,7 @@ function dessinerPlan() {
   let h = `<image href="${plan.image}" width="${TAILLE}" height="${TAILLE}"/>`;
   for (const o of obstacles) if (o.mur) h += `<rect x="${X(o.x0)}" y="${Z(o.z0)}" width="${o.x1 - o.x0}" height="${o.z1 - o.z0}" fill="#0f1d45"/>`;
   for (const p of PORTES) if (Math.abs(p.x - plan.cx) < 13 && Math.abs(p.z - plan.cz) < 13) h += `<rect x="${X(p.x) - (p.nx ? .18 : 1.7)}" y="${Z(p.z) - (p.nx ? 1.7 : .18)}" width="${p.nx ? .36 : 3.4}" height="${p.nx ? 3.4 : .36}" fill="#f2c230"/>` + texte(X(p.x) - p.nx * 34 * u, Z(p.z) - p.nz * 14 * u + 5 * u, 'Porte');
-  if (plan.groupe === 'voiture') { const [ax, az] = surVoiture(0, 2.3); h += texte(X(ax), Z(az) - 8 * u, 'Avant'); }
+  if (plan.groupe === 'voiture') { const [ax, az] = surVoiture(0, 2.3); h += texte(X(ax), Z(az) - 8 * u, 'Avant'); for (const c of [1, -1]) { const p = placeJoueur(c); h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r=".45" fill="none" stroke="#fff" stroke-width="${2 * u}" stroke-dasharray="${4 * u}"/>`; } }
   for (const p of membres(plan.groupe)) h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="${p.siege ? .34 : .55}" fill="none" stroke="#e3323f" stroke-width="${3 * u}"/>` + texte(X(p.x) + (p.siege ? -p.siege * 46 * u : 0), Z(p.z) + (p.siege ? 5 * u : .55 + 17 * u), p.role);
   const P = joueur.p; h += `<g transform="translate(${X(P.x)} ${Z(P.z)}) rotate(${-joueur.cap * 57.2958})"><path d="M0-.75.55.6 0 .3-.55.6Z" fill="#e3323f" stroke="#fff" stroke-width="${2 * u}"/></g>` + texte(X(P.x), Z(P.z) + .6 + 17 * u, 'Toi');
   const R = Math.max(.42, 13 * u), L = R + 20 * u;
@@ -412,11 +428,13 @@ let guetteur = 1;    // côté du collègue tourné vers l'extérieur ou vers la
 const porteProche = h => PORTES.find(p => Math.hypot(p.x - h.x, p.z - h.z) < 6);
 let cotePlayer = 1; // côté de la voiture où se trouve le joueur : +1 conducteur, -1 passager
 const coteVoiture = () => Math.sign((joueur.p.x - VOITURE.x) * Math.cos(VOITURE.angle)) || 1;
-/** Autour de la voiture : l'un se tient derrière le joueur, du même côté que lui ; l'autre à 10 m devant le pare-chocs, face à la voiture. */
-const DISTANCE_AVANT = 10, DERRIERE = 1.6, PARE_CHOCS = 2.15;
+/** Autour de la voiture : l'un se tient derrière le joueur, le long de la voiture ; l'autre à 10 m devant le pare-chocs, face à la voiture. */
+const DISTANCE_AVANT = 10, DERRIERE = 1.5, PARE_CHOCS = 2.15;
 function posteVoiture(avant) {
   if (avant) { const [x, z] = surVoiture(0, PARE_CHOCS + DISTANCE_AVANT); return [x, z, VOITURE.angle + Math.PI]; }
-  const P = joueur.p, [dx, dz] = surVoiture(cotePlayer, 0), x = P.x + (dx - VOITURE.x) * DERRIERE, z = P.z + (dz - VOITURE.z) * DERRIERE;
+  const place = placeJoueur(cotePlayer), sinA = Math.sin(VOITURE.angle), cosA = Math.cos(VOITURE.angle);
+  const long = p => (p.x - VOITURE.x) * sinA + (p.z - VOITURE.z) * cosA; // position le long de la voiture, vers l'avant
+  const [x, z] = surVoiture(cotePlayer * LE_LONG, Math.max(-4, Math.min(long(place), long(joueur.p)) - DERRIERE));
   const [vx, vz] = surVoiture(cotePlayer * .4, 0); return [x, z, Math.atan2(vx - x, vz - z)];
 }
 /** Poste face à la porte : entre elle et la personne, ou devant elle si le joueur occupe déjà la place. */
@@ -432,16 +450,22 @@ function bouger(dt, t) {
     x = k('KeyD') - k('KeyA') + stick.x; y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y;
     lacet = angle(lacet + (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt);
   }
+  const auto = marcheAuto; let resteAuto = 0;
   const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
   const court = touches.has('ShiftLeft') || touches.has('ShiftRight') || (tactile && n > .95), v = court ? COURSE : MARCHE;
   const s = Math.sin(lacet), c = Math.cos(lacet), P = joueur.p, ax = P.x, az = P.z;
-  P.x += (c * x + s * y) * v * dt; P.z += (-s * x + c * y) * v * dt; repousser(P, .45, 1.15);
+  P.x += (c * x + s * y) * v * dt; P.z += (-s * x + c * y) * v * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, 3.2, dt); repousser(P, .45, 1.15);
   joueur.vitesse = amorti(joueur.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
   joueur.vy -= 15 * dt; P.y += joueur.vy * dt; if (P.y <= 0) { P.y = 0; joueur.vy = 0; }
   joueur.m.position.set(P.x, P.y + .05, P.z); 
   // Le corps regarde dans le sens de la marche ; à l'arrêt près de quelqu'un, il se tourne vers lui.
   const qui = enCours ?? cible; let vise = joueur.cap;
-  if (n > .05) vise = Math.atan2(-(c * x + s * y), s * x - c * y); else if (qui) vise = Math.atan2(P.x - qui.x, P.z - qui.z);
+  if (n > .05) vise = Math.atan2(-(c * x + s * y), s * x - c * y); else if (auto && resteAuto > .35) vise = Math.atan2(ax - P.x, az - P.z);
+  else if (qui) {
+    vise = Math.atan2(P.x - qui.x, P.z - qui.z);
+    if (qui.siege) { const p = placeJoueur(qui.siege); if (Math.hypot(P.x - p.x, P.z - p.z) < .9) vise = p.cap; } // arrivé à sa place : 60 degrés
+  }
+  if (auto) { lacet = angle(lacet + angle(auto.cap - lacet) * (1 - Math.exp(-3 * dt))); if (resteAuto < .06 && Math.abs(angle(joueur.cap - auto.cap)) < .06) auto.fin(); }
   joueur.cap = angle(joueur.cap + angle(vise - joueur.cap) * (1 - Math.exp(-12 * dt))); joueur.m.rotation.y = joueur.cap + Math.PI;
   animer(joueur.m, joueur.vitesse, dt, t, P.y > .05);
 
@@ -455,7 +479,7 @@ function bouger(dt, t) {
     if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = -cotePlayer; } // celui qui est déjà du côté du capot part à l'avant
   }
   if (controle?.siege && Math.abs(P.x - VOITURE.x) > .9) cotePlayer = coteVoiture();
-  const porte = controle && porteProche(controle);
+  const porte = controle && !controle.siege && porteProche(controle);
   if (!porte) { if (!controle?.siege) guetteur = 1; }
   else { // le collègue du côté de la porte s'en charge ; marge pour éviter les échanges incessants
     const d = dist(controle) || 1, cote = (-(controle.z - P.z) * (porte.x - controle.x) + (controle.x - P.x) * (porte.z - controle.z)) / d;
@@ -522,6 +546,7 @@ function vivre(dt, t) {
   }
   $('action').hidden = !cible;
   if (cible) $('action').lastElementChild.textContent = cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
+  for (const m of marques) m.visible = jouable() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
   // Moteur allumé : vibration, fumée et bruit selon la distance
   voiture.m.position.y = Math.sin(t * 62) * .004; voiture.m.rotation.z = Math.sin(t * 47) * .0015;
   fumee.forEach((f, i) => { const k = (t * .55 + i / fumee.length) % 1, [x, z] = surVoiture(-.55 + Math.sin(i * 9) * .12 * k, -2.35 - k * 1.1); f.position.set(x, .36 + k * .75, z); f.scale.setScalar(.06 + k * .24); f.material.opacity = .55 * (1 - k); });
@@ -554,9 +579,10 @@ function cadrer(dt, t) {
     return;
   }
   if (camera.view?.enabled) camera.clearViewOffset();
-  const face = cible || enCours; epaule = amorti(epaule, face ? 2.7 : .6, 3, dt); biais = amorti(biais, face ? .3 : 0, 3, dt);
+  const face = cible || enCours; const sens = -((enCours ?? cible)?.siege ?? -1); // voiture : vue de profil, pour voir l'occupant
+  epaule = amorti(epaule, face ? 2.7 * sens : .6, 3, dt); biais = amorti(biais, face ? .3 * sens : 0, 3, dt);
   const s = Math.sin(lacet), c = Math.cos(lacet);
-  while (epaule > .3 && dansMur(joueur.p.x + c * epaule, joueur.p.z - s * epaule)) epaule -= .1;
+  while (Math.abs(epaule) > .3 && dansMur(joueur.p.x + c * epaule, joueur.p.z - s * epaule)) epaule -= .1 * Math.sign(epaule);
   const h = Math.cos(tangage), P = joueur.p, ox = P.x + c * epaule, oz = P.z - s * epaule, oy = P.y * .7 + 1.8;
   let k = 4.4; // la caméra se rapproche si un mur la gêne
   for (let d = .4; d <= 4.4; d += .2) { const X = ox + s * h * d, Z = oz + c * h * d, Y = oy + Math.sin(tangage) * d; if (Y < .3 || dansMur(X, Z)) { k = d - .2; break; } }
@@ -600,4 +626,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { voiture, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
