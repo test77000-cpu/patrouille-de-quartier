@@ -1,6 +1,6 @@
 # Patrouille de quartier
 
-Jeu 3D à la troisième personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il aborde les habitants d'un quartier et leur demande leur carte d'identité (identités fictives).
+Jeu 3D à la troisième personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur.
 
 ## Lancer le jeu
 
@@ -20,7 +20,9 @@ Puis ouvrir http://localhost:8000
 | Regarder | Souris ou ← → |
 | Courir | Maj |
 | Sauter | Espace |
-| Demander ou rendre la carte | E |
+| Parler, passer une réplique, rendre le document | E |
+| Répondre | 1 à 4 ou clic |
+| Couper le son | M |
 
 Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder.
 

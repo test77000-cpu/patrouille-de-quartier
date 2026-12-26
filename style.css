@@ -46,18 +46,33 @@ kbd{font:700 16px/1 var(--t);background:#fff;color:var(--nuit);border-radius:5px
 dt{white-space:nowrap;font:600 max(11px,2.3cqw)/1.15 Barlow,sans-serif;color:#46568a}
 dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 
+#carte.permis{background-color:#f3cfd8;background-image:repeating-radial-gradient(circle at 88% 115%,#fff0 0 9px,#c9708a55 9px 10px),linear-gradient(105deg,#f7dbe2,#fbeef0 55%,#f0c9d3)}
+#carte.vitale{background-image:radial-gradient(circle at 100% 0,#f2d54a 0 24%,#fff0 24.4%),linear-gradient(115deg,#d7efd0,#f1f8e2)}
+#carte.vitale h2{color:#1f6b43}#carte.vitale em{color:#14224a}
+#c-puce{display:none}#carte.vitale #c-puce{display:block;grid-column:1/-1;width:11cqw;height:8.5cqw;margin:0 4cqw 3cqw;border-radius:6px;background:linear-gradient(#0000 46%,#8a6a1c 46% 54%,#0000 54%),linear-gradient(90deg,#d9b44a 30%,#8a6a1c 30% 34%,#d9b44a 34% 66%,#8a6a1c 66% 70%,#d9b44a 70%)}
+#carte:not(.identite) #c-barres{display:none}
+#dialogue:has(button){pointer-events:auto}
+#choix{display:grid;gap:8px}#choix:not(:empty){margin-top:12px}
+#choix button{justify-content:flex-start;text-align:left;font:600 17px/1.25 Barlow,sans-serif;background:#26407f;padding:9px 12px;min-height:46px}
+#choix button:hover{background:#3557a8}
+#erreur{position:fixed;inset:0;background:#7a0d18cc;display:grid;place-items:center;padding:16px;z-index:5}
+#erreur section{background:#fff;color:#14224a;border:8px solid var(--rouge);border-radius:14px;padding:26px 30px;width:min(560px,100%);display:grid;gap:16px;justify-items:start;animation:secouer .4s}
+#erreur h2{font:800 52px/1 var(--t);color:#c3202d}#erreur p{font-size:19px;user-select:text}
+@keyframes secouer{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+#fautes{margin-top:9px;color:#ffb3b8;font-weight:600;font-size:16px}
+#son{position:fixed;right:16px;top:196px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#son:hover{background:#26407f}
 @media(pointer:coarse){
  .clavier,#action kbd,#rendre kbd,#aide{display:none}.tactile{display:block}
  #saut{display:flex;position:fixed;right:20px;bottom:26px;background:var(--nuit);width:84px;height:84px;padding:0;border-radius:50%}
  #manette{display:block;position:fixed;left:22px;bottom:26px;width:116px;height:116px;border-radius:50%;background:#0f1d4580;border:2px solid #fff9;pointer-events:none}
  #manette i{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:#fff}
- #action{bottom:170px}#dialogue{bottom:165px}
+ #action{bottom:170px}#dialogue{bottom:165px}#dialogue:has(button){bottom:16px;z-index:2}#choix kbd{display:none}#erreur kbd{display:none}
 }
 @media(max-width:700px){
  #menu{background:#0f1d45fa;inset:auto 0 0 0;width:100%;max-height:62%;padding:20px;gap:14px;justify-content:flex-start}
  #menu h1{font-size:38px}
- #plan{width:108px;height:108px;top:10px;right:10px}
+ #plan{width:108px;height:108px;top:10px;right:10px}#son{right:10px;top:126px}
  #objectifs{top:10px;left:10px;max-width:calc(100% - 138px);padding:9px 12px}#objectifs li{font-size:15px}
  #aide{top:130px;width:max-content;max-width:calc(100% - 20px)}
 }
-@media(prefers-reduced-motion:reduce){#carte{animation:none}}
+@media(prefers-reduced-motion:reduce){#carte,#erreur section{animation:none}}

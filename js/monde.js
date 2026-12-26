@@ -9,13 +9,23 @@ export const obstacles = [];
 /** Portes d'immeuble : position au sol et direction vers l'extérieur (nx,nz). */
 export const PORTES = [{ x: -27.4, z: 0, nx: 1, nz: 0 }, { x: 4, z: -30.4, nx: 0, nz: 1 }, { x: 29.4, z: -13, nx: -1, nz: 0 }];
 
+/** La voiture au moteur allumé, à droite de la place. Elle regarde vers le nord. */
+export const VOITURE = { x: 23.4, z: 3, angle: Math.PI };
+
+/** siege : +1 = conducteur, -1 = passager (personne assise dans la voiture). */
 export const HABITANTS = [
   { id: 'immeuble', lieu: 'Au pied du bâtiment A', x: -25.4, z: 3.6, angle: Math.PI / 2,
     look: { peau: '#c98f68', cheveux: '#211a18', haut: '#d9653b', bas: '#39424f', chaussures: '#f2f2f2', detail: '#f7ead9', coiffure: 'courts' },
-    voix: "Bonjour. Oui, bien sûr… Tenez, la voici.", carte: { nom: 'MARCHAND', prenoms: 'Hugo, Nathan', sexe: 'M', nat: 'FRA', date: '14 03 1998', lieu: 'AMIENS', num: 'JEU000417', exp: '02 09 2031' } },
+    carte: { nom: 'MARCHAND', prenoms: 'Hugo, Nathan', sexe: 'M', nat: 'FRA', date: '14 03 1998', lieu: 'AMIENS', num: 'JEU000417', exp: '02 09 2031' } },
   { id: 'place', lieu: 'Au milieu de la place', x: 0, z: -2, angle: 0,
     look: { peau: '#e9bb98', cheveux: '#6d3f25', haut: '#2f8f83', bas: '#26304f', chaussures: '#e3323f', detail: '#ffffff', coiffure: 'longs' },
-    voix: "Bonjour ! J'attends une amie. Voilà ma carte.", carte: { nom: 'PEREIRA', prenoms: 'Léa, Camille', sexe: 'F', nat: 'FRA', date: '27 11 2001', lieu: 'NANTES', num: 'JEU000982', exp: '18 05 2033' } },
+    carte: { nom: 'PEREIRA', prenoms: 'Léa, Camille', sexe: 'F', nat: 'FRA', date: '27 11 2001', lieu: 'NANTES', num: 'JEU000982', exp: '18 05 2033' } },
+  { id: 'conducteur', role: 'Conducteur', lieu: 'Conducteur de la voiture', x: 23, z: 3, siege: 1,
+    look: { peau: '#efc6a6', cheveux: '#4a3324', haut: '#54606e', bas: '#26304f', chaussures: '#222222', detail: '#e8b93a', coiffure: 'courts' },
+    carte: { nom: 'GARNIER', prenoms: 'Thomas, Yves', sexe: 'M', nat: 'FRA', date: '08 06 1987', lieu: 'ROUEN', num: 'JEU001533', exp: '21 01 2032' } },
+  { id: 'passager', role: 'Passager', lieu: 'Passager de la voiture', x: 23.8, z: 3, siege: -1,
+    look: { peau: '#a8734f', cheveux: '#1d1715', haut: '#e8b93a', bas: '#39424f', chaussures: '#f2f2f2', detail: '#5a3d12', coiffure: 'courts' },
+    carte: { nom: 'LEFEVRE', prenoms: 'Samuel, Adam', sexe: 'M', nat: 'FRA', date: '30 10 1995', lieu: 'DIJON', num: 'JEU002071', exp: '12 04 2030' } },
 ];
 
 export function creerMonde(scene) {
@@ -64,6 +74,13 @@ export function creerMonde(scene) {
   pose(M.creerVoiture('#ffffff', true), 6.2, 40, Math.PI / 2);
   rect(6.2, 40, 4.3, 1.9, 1.6);
   [[-17, 33, '#d3453c'], [-25, 33, '#e9e9ec'], [18, 33, '#3c6fb0'], [26, 33, '#e8b93a'], [-12, 39.2, '#51616f'], [24, 39.2, '#2f8f83']].forEach(([X, Z, col]) => { pose(M.creerVoiture(col), X, Z, Z < 36 ? -Math.PI / 2 : Math.PI / 2); rect(X, Z, 4.3, 1.9, 1.6); });
+}
+
+/** Voiture occupée : renvoie le modèle et son obstacle. */
+export function creerVoitureControlee(scene) {
+  const m = M.creerVoitureOccupee('#4a8f6a'); m.position.set(VOITURE.x, 0, VOITURE.z); m.rotation.y = VOITURE.angle; scene.add(m);
+  const o = { x0: VOITURE.x - .95, x1: VOITURE.x + .95, z0: VOITURE.z - 2.2, z1: VOITURE.z + 2.2, h: 1.8 }; obstacles.push(o);
+  return { m, o, motif: null };
 }
 
 /** Un disque de rayon r en (x,z) est-il libre ? */

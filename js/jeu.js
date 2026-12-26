@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { creerGendarme, creerHabitant, creerPetiteCarte } from './modeles.js';
-import { creerMonde, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
+import { creerMonde, creerVoitureControlee, VOITURE, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
 
 const $ = id => document.getElementById(id);
 const MARCHE = 3.6, COURSE = 7.4, PORTEE = 3.6;
@@ -28,6 +28,10 @@ const lumieres = s => { const h = new THREE.HemisphereLight('#dcefff', '#a89f7c'
 const soleil = lumieres(scene); soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048);
 Object.assign(soleil.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 160 }); soleil.shadow.normalBias = .05;
 creerMonde(scene);
+const voiture = creerVoitureControlee(scene);
+const fumee = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: '#e6e8ea', transparent: true, depthWrite: false })); scene.add(m); return m; });
+/** Point du repère de la voiture (x vers le conducteur, z vers l'avant) -> monde. */
+const surVoiture = (x, z) => { const s = Math.sin(VOITURE.angle), c = Math.cos(VOITURE.angle); return [VOITURE.x + x * c + z * s, VOITURE.z - x * s + z * c]; };
 const nuage = new THREE.MeshBasicMaterial({ color: '#fff', fog: false });
 for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), nuage); const a = i * .7 + 1; m.position.set(Math.cos(a) * 270 + j * 13, 105 + (i * 37 % 45) + (j % 2) * 5, Math.sin(a) * 270 + j * 6); m.scale.set(16, 6 + j % 2 * 3, 11); scene.add(m); }
 
@@ -39,11 +43,13 @@ const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
 ].map(c => ({ ...c, avant: new THREE.Vector3(), vitesse: 0 }));
 scene.add(joueur.m, ...collegues.map(c => c.m));
 const gens = HABITANTS.map(h => {
-  const m = creerHabitant(h.look); m.position.set(h.x, .05, h.z); m.rotation.y = h.angle; scene.add(m);
-  obstacles.push({ x: h.x, z: h.z, r: .35, h: 0 });
+  const m = creerHabitant(h.look);
+  if (h.siege) { // assis dans la voiture : les jambes sont cachées par la carrosserie
+    m.position.set(h.siege * .4, -.3, 0); voiture.m.add(m); const o = m.userData.os; o.jambeG.visible = o.jambeD.visible = false;
+  } else { m.position.set(h.x, .05, h.z); m.rotation.y = h.angle; scene.add(m); obstacles.push({ x: h.x, z: h.z, r: .35, h: 0 }); }
   const repere = document.createElement('div'); repere.append(document.createElement('span')); $('reperes').append(repere);
   const li = document.createElement('li'); li.textContent = h.lieu; $('liste').append(li);
-  return { ...h, m, repere, li, fait: false, geste: 0, photo: portrait(h.look) };
+  return { role: 'Habitant', ...h, m, repere, li, fait: false, geste: 0, photo: portrait(h.look) };
 });
 /** La photo de la carte est une vraie photo du modèle 3D : elle suivra les modèles Blender. */
 function portrait(look) {
@@ -52,7 +58,6 @@ function portrait(look) {
   const c = new THREE.PerspectiveCamera(22, .75, .1, 10); c.position.set(0, 1.72, 1.75); c.lookAt(0, 1.7, 0);
   rendu.setPixelRatio(1); rendu.setSize(360, 480, false); rendu.render(s, c); return $('vue').toDataURL('image/png');
 }
-const petite = creerPetiteCarte(); petite.visible = false; scene.add(petite);
 
 function animer(m, v, dt, t, enLair = false) {
   const u = m.userData, o = u.os, n = Math.min(1, v / 2), c = Math.min(1, Math.max(0, (v - 4) / 3));
@@ -75,6 +80,8 @@ addEventListener('keydown', e => {
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
   if (e.repeat) return;
   touches.add(e.code);
+  const chiffre = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (chiffre) repondre?.(chiffre[1] - 1);
+  if (e.code === 'KeyM') basculerSon();
   if (e.code === 'KeyE') { e.preventDefault(); agir(); }
   if (e.code === 'Space') sauter();
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
@@ -83,7 +90,7 @@ addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur',
 const tourner = (dx, dy, k) => { if (!jouable()) return; lacet = angle(lacet - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
 const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
 document.addEventListener('mousemove', e => { if (document.pointerLockElement) tourner(e.movementX, e.movementY, .0024); });
-document.addEventListener('pointerlockchange', () => $('aide').hidden = !!document.pointerLockElement);
+document.addEventListener('pointerlockchange', () => $('aide').hidden = !!document.pointerLockElement || etat !== 'jeu');
 const doigts = new Map();
 $('vue').addEventListener('pointerdown', e => {
   if (!jouable()) return;
@@ -102,14 +109,84 @@ for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e =
 $('action').onclick = () => agir(); $('saut').onclick = () => sauter();
 $('fond-carte').onclick = () => rendreCarte();
 $('jouer').onclick = () => { commencer(); if (!tactile) verrouiller(); };
-function commencer() { etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; $('jouer').blur(); }
+function commencer() { etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; $('jouer').blur(); ouvrirSon(); }
 function sauter() { if (etat === 'jeu' && joueur.p.y === 0) joueur.vy = 5.6; }
 
-/* ---------- Contrôle d'identité ---------- */
-let cible = null, enCours = null, vol = null;
+/* ---------- Son ---------- */
+let audio = null, moteurVolume = null, sonActif = true;
+function ouvrirSon() {
+  if (audio) { audio.resume?.().catch(() => {}); return; }
+  const AC = window.AudioContext ?? window.webkitAudioContext; if (!AC) return;
+  try {
+    audio = new AC(); // moteur au ralenti : deux ondes graves filtrées, avec un léger battement
+    const filtre = audio.createBiquadFilter(); filtre.type = 'lowpass'; filtre.frequency.value = 190;
+    const battement = audio.createGain(); battement.gain.value = .7; moteurVolume = audio.createGain(); moteurVolume.gain.value = 0;
+    for (const f of [42, 63.5]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(filtre); o.start(); }
+    const lent = audio.createOscillator(), force = audio.createGain(); lent.frequency.value = 13; force.gain.value = .3; lent.connect(force).connect(battement.gain); lent.start();
+    filtre.connect(battement).connect(moteurVolume).connect(audio.destination);
+  } catch { audio = null; }
+}
+function sonErreur() {
+  if (!audio || !sonActif) return;
+  [[210, 0, .22], [140, .26, .5]].forEach(([f, debut, duree]) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + debut; o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(.16, t); g.gain.setValueAtTime(.16, t + duree - .04); g.gain.linearRampToValueAtTime(0, t + duree); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
+  });
+}
+function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
+$('son').onclick = () => { basculerSon(); $('son').blur(); };
+for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (jouable()) ouvrirSon(); });
+
+/* ---------- Dialogues ---------- */
+let cible = null, enCours = null, vol = null, passer = null, repondre = null, fautes = 0;
 const pause = s => new Promise(r => setTimeout(r, s * 1000));
-function dire(qui, texte) { $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = texte; } }
-function agir() { if (etat === 'carte') rendreCarte(); else if (etat === 'jeu' && cible) demander(cible); }
+const insecable = t => t.replace(/ ([:;?!])/g, '\u00a0$1');
+function dire(qui, texte) { $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
+/** Affiche une réplique le temps de la lire ; E passe à la suite. */
+function replique(qui, texte) {
+  dire(qui, texte);
+  return new Promise(r => { const fin = () => { clearTimeout(m); passer = null; r(); }, m = setTimeout(fin, 900 + texte.length * 42); passer = fin; });
+}
+/** Pose une question au joueur. options : [[valeur, texte affiché], …] ; clic ou touches 1, 2, 3. */
+function choisir(qui, question, options) {
+  dire(qui, question);
+  const verrou = !!document.pointerLockElement;
+  return new Promise(r => {
+    repondre = i => { if (!options[i]) return; repondre = null; $('choix').replaceChildren(); if (verrou) verrouiller(); r(options[i][0]); };
+    if (verrou) document.exitPointerLock();
+    $('aide').hidden = true;
+    $('choix').replaceChildren(...options.map(([, texte], i) => {
+      const b = document.createElement('button'), k = document.createElement('kbd'), t = document.createElement('span');
+      k.textContent = i + 1; t.textContent = texte; b.append(k, t); b.onclick = () => repondre?.(i); return b;
+    }));
+  });
+}
+function agir() {
+  if (etat === 'carte') rendreCarte(); else if (etat === 'erreur') fermerErreur?.();
+  else if (passer) passer(); else if (etat === 'jeu' && cible) demander(cible);
+}
+let fermerErreur = null;
+function erreur(texte) {
+  etat = 'erreur'; fautes++; $('fautes').hidden = false; $('fautes').textContent = `Erreurs : ${fautes}`;
+  $('e-texte').textContent = insecable(texte); $('erreur').hidden = false; dire(); sonErreur(); if (document.pointerLockElement) document.exitPointerLock(); $('compris').focus();
+  return new Promise(r => fermerErreur = () => { fermerErreur = null; $('erreur').hidden = true; etat = 'dialogue'; r(); });
+}
+$('compris').onclick = () => fermerErreur?.();
+
+/* ---------- Motifs ---------- */
+const MOTIFS = { // bouton, puis phrase du gendarme
+  procureur: ['Réquisitions du procureur', "C'est un contrôle d'identité, sur réquisitions du procureur de la République."],
+  ordre: ["Prévention d'une atteinte à l'ordre public", "C'est un contrôle d'identité, pour prévenir une atteinte à l'ordre public dans le quartier."],
+  infraction: ["Soupçon d'une infraction", "C'est un contrôle d'identité : nous avons des raisons de penser qu'une infraction a été commise."],
+};
+const ROUTE = ['Contrôle routier', "C'est un contrôle routier."];
+async function donnerMotif(h, question, route) {
+  const m = await choisir(h.role, question, [...(route ? [['route', ROUTE[0]]] : []), ...Object.entries(MOTIFS).map(([k, v]) => [k, v[0]])]);
+  if (h.siege) voiture.motif = m;
+  await replique('Vous', m === 'route' ? ROUTE[1] : MOTIFS[m][1]); return m;
+}
+
+/* ---------- Documents ---------- */
 /** Faux code-barres : des barres tirées au hasard à partir du numéro, sans aucune donnée ni norme réelle. */
 function codeBarres(num) {
   let r = 7, x = 6, barres = ''; for (const c of num) r = (r * 31 + c.charCodeAt(0)) % 2147483647;
@@ -117,23 +194,67 @@ function codeBarres(num) {
   while (x < 290) { const l = alea(3); barres += `<rect x="${x}" y="3" width="${l}" height="24"/>`; x += l + alea(3); }
   $('c-barres').setAttribute('viewBox', `0 0 ${x + 4} 30`); $('c-barres').innerHTML = barres;
 }
-async function demander(h) {
-  etat = 'dialogue'; enCours = h;
-  dire('Vous', "Bonjour, gendarmerie nationale. Votre carte d'identité, s'il vous plaît."); await pause(1.9);
-  dire('Habitant', h.voix); h.tend = true; await pause(.55);
-  petite.visible = true; await pause(1);
+const DOCS = {
+  identite: { titre: "Carte d'identité", champs: c => [['Nom', c.nom, 1], ['Prénoms', c.prenoms, 1], ['Sexe', c.sexe], ['Nationalité', c.nat], ['Naissance', c.date], ['Lieu', c.lieu], ['N° du document', c.num], ['Expiration', c.exp]] },
+  permis: { titre: 'Permis de conduire', champs: c => [['Nom', c.nom, 1], ['Prénoms', c.prenoms, 1], ['Naissance', c.date], ['Lieu', c.lieu], ['Catégorie', 'B'], ['N° du permis', 'P-' + c.num], ['Expiration', c.exp]] },
+  vitale: { titre: 'Carte vitale', champs: c => [['Nom', c.nom, 1], ['Prénoms', c.prenoms, 1], ['N° fictif', 'V-' + c.num, 1]] },
+};
+const petites = { identite: creerPetiteCarte("CARTE D'IDENTITÉ", '#dcecf6'), permis: creerPetiteCarte('PERMIS', '#f3cfd8'), vitale: creerPetiteCarte('CARTE VITALE', '#cfe8b8') };
+for (const k in petites) { petites[k].visible = false; scene.add(petites[k]); }
+let petite = petites.identite;
+async function remettre(h, type) {
+  petite = petites[type]; h.tend = true; await pause(.5); petite.visible = true; await pause(.9);
   vol = { t: 0, de: petite.position.clone() }; await pause(.5);
   petite.visible = false; vol = null; h.tend = false; dire();
-  const c = h.carte; for (const k in c) $('c-' + k).textContent = c[k];
-  codeBarres(c.num); $('c-photo').src = h.photo; $('fond-carte').hidden = false; etat = 'carte';
+  $('carte').className = type; $('c-titre').textContent = DOCS[type].titre;
+  $('c-champs').replaceChildren(...DOCS[type].champs(h.carte).map(([l, v, large]) => {
+    const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); if (large) d.className = 'large'; t.textContent = l; x.textContent = v; d.append(t, x); return d;
+  }));
+  codeBarres(h.carte.num); $('c-photo').src = h.photo; $('fond-carte').hidden = false; etat = 'carte';
 }
-async function rendreCarte() {
-  if (etat !== 'carte') return;
-  const h = enCours; etat = 'dialogue'; $('fond-carte').hidden = true;
+
+/* ---------- Déroulé d'un contrôle ---------- */
+async function demander(h) {
+  etat = 'dialogue'; enCours = h;
+  if (h.siege === -1) return controlerPassager(h);
+  if (h.siege === 1) {
+    await replique('Vous', 'Bonjour, gendarmerie nationale. Je vais procéder à un contrôle.');
+    if (await donnerMotif(h, "Bonjour. C'est pour quel motif ?", true) === 'route') {
+      await replique('Vous', 'Votre permis de conduire, s\'il vous plaît.'); dire(h.role, 'Oui, tenez.'); return remettre(h, 'permis');
+    }
+  } else {
+    await replique('Vous', "Bonjour, gendarmerie nationale. Votre carte d'identité, s'il vous plaît.");
+    await donnerMotif(h, "Bonjour. Quel est le motif de ce contrôle d'identité ?", false);
+  }
+  return demanderIdentite(h);
+}
+/** La personne propose sa carte vitale : le joueur accepte ou refuse. */
+async function demanderIdentite(h) {
+  if (h.siege) await replique('Vous', "Votre carte d'identité, s'il vous plaît.");
+  const oui = await choisir(h.role, "D'accord. Est-ce que je peux vous montrer ma carte vitale ?", [[true, 'Oui'], [false, 'Non']]);
+  await replique('Vous', oui ? 'Oui, montrez-moi votre carte vitale.' : "Non, je souhaite voir votre carte d'identité.");
+  dire(h.role, 'Très bien, la voici.'); return remettre(h, oui ? 'vitale' : 'identite');
+}
+async function controlerPassager(h) {
+  await replique('Vous', 'Bonjour, gendarmerie nationale.');
+  let motif = voiture.motif, question = "Vous parlez d'un contrôle routier. Ça me concerne aussi ?";
+  if (motif !== 'route') motif = await donnerMotif(h, "Bonjour. C'est pour quel motif ?", true);
+  while (motif === 'route') {
+    const r = await choisir(h.role, question, [['demande', "Oui, votre carte d'identité, s'il vous plaît"], ['non', 'Non, seul le conducteur est concerné'], ['autre', "Pour vous, c'est un contrôle d'identité"]]);
+    if (r === 'demande') {
+      await erreur("Tu as annoncé un contrôle routier : il vise le conducteur. Il ne permet pas, à lui seul, de demander sa carte d'identité au passager. Pour la demander, il faut un motif de contrôle d'identité.");
+      question = 'Alors, ça me concerne ou pas ?';
+    } else if (r === 'non') { await replique('Vous', 'Non, seul le conducteur est concerné.'); return terminer(h, 'Merci de votre patience. Bonne journée !'); }
+    else motif = await donnerMotif(h, "D'accord. Et pour quel motif ?", false);
+  }
+  return demanderIdentite(h);
+}
+function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
+async function terminer(h, texte) {
   h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
-  dire('Vous', 'Merci, tout est en ordre. Bonne journée !'); etat = 'jeu'; enCours = null; await pause(2.2);
+  etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
   if (etat !== 'jeu') return;
-  if (tous) { dire('Radio', 'Les deux contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
+  if (tous) { dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
   if (etat === 'jeu') dire();
 }
 function majObjectifs() { gens.forEach(g => g.li.classList.toggle('fait', g.fait)); $('compte').textContent = `${gens.filter(g => g.fait).length}/${gens.length}`; }
@@ -150,14 +271,33 @@ function placeCollegue(cote, sx, cx) {
   }
   return [cote * .6, .35];
 }
+/** Le segment a-b traverse-t-il la voiture ? */
+function coupeVoiture(ax, az, bx, bz) {
+  const o = voiture.o, m = .3; let t0 = 0, t1 = 1;
+  for (const [a, b, lo, hi] of [[ax, bx, o.x0 - m, o.x1 + m], [az, bz, o.z0 - m, o.z1 + m]]) {
+    const d = b - a; if (Math.abs(d) < 1e-6) { if (a <= lo || a >= hi) return false; continue; }
+    const u = (lo - a) / d, v = (hi - a) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+  }
+  return t0 < t1;
+}
+/** Prochain point à viser pour contourner la voiture par le chemin le plus court. */
+function etape(ax, az, bx, bz) {
+  if (!coupeVoiture(ax, az, bx, bz)) return [bx, bz];
+  const o = voiture.o, m = .7, coins = [[o.x0 - m, o.z0 - m], [o.x1 + m, o.z0 - m], [o.x1 + m, o.z1 + m], [o.x0 - m, o.z1 + m]];
+  const L = (p, q) => coupeVoiture(...p, ...q) ? Infinity : Math.hypot(p[0] - q[0], p[1] - q[1]), A = [ax, az], B = [bx, bz];
+  let mieux = Infinity, but = B;
+  for (const c of coins) { const cout = L(A, c) + Math.min(L(c, B), ...coins.filter(d => d !== c).map(d => L(c, d) + L(d, B))); if (cout < mieux) { mieux = cout; but = c; } }
+  return but;
+}
 /** Fait marcher un collègue vers (tx,tz) en contournant la personne et le joueur. Renvoie la distance restante. */
 function marcherVers(g, tx, tz, vmax, dt) {
-  const A = g.avant; let dx = tx - A.x, dz = tz - A.z; const reste = Math.hypot(dx, dz);
+  const A = g.avant, reste = Math.hypot(tx - A.x, tz - A.z), [ex, ez] = etape(A.x, A.z, tx, tz);
+  let dx = ex - A.x, dz = ez - A.z; const troncon = Math.hypot(dx, dz) || 1e-6;
   if (reste < .02) return reste;
-  dx /= reste; dz /= reste; let ux = dx, uz = dz;
-  for (const o of [...gens, joueur.p]) {
+  dx /= troncon; dz /= troncon; let ux = dx, uz = dz;
+  for (const o of [...gens.filter(h => !h.siege), joueur.p]) {
     const ox = o.x - A.x, oz = o.z - A.z, long = ox * dx + oz * dz, ecart = ox * dz - oz * dx; // ecart : de quel côté est l'obstacle
-    if (long > 0 && long < Math.min(reste, 2.2) && Math.abs(ecart) < .85) { const k = (ecart > 0 ? -1 : 1) * (1 - Math.abs(ecart) / .85) * 1.6; ux += dz * k; uz -= dx * k; }
+    if (long > 0 && long < Math.min(troncon, 2.2) && Math.abs(ecart) < .85) { const k = (ecart > 0 ? -1 : 1) * (1 - Math.abs(ecart) / .85) * 1.6; ux += dz * k; uz -= dx * k; }
   }
   const n = Math.hypot(ux, uz) || 1, pas = Math.min(reste, Math.min(vmax, .5 + reste * 4) * dt);
   A.x += ux / n * pas; A.z += uz / n * pas; repousser(A, .33, .33);
@@ -166,6 +306,13 @@ function marcherVers(g, tx, tz, vmax, dt) {
 let controle = null; // personne actuellement encadrée
 let guetteur = 1;    // côté du collègue tourné vers l'extérieur ou vers la porte (+1 droite, -1 gauche)
 const porteProche = h => PORTES.find(p => Math.hypot(p.x - h.x, p.z - h.z) < 6);
+let cotePlayer = 1; // côté de la voiture où se trouve le joueur : +1 conducteur, -1 passager
+const coteVoiture = () => Math.sign((joueur.p.x - VOITURE.x) * Math.cos(VOITURE.angle)) || 1;
+/** Autour de la voiture : l'un surveille les occupants depuis l'autre côté, l'autre guette l'extérieur, à l'arrière. */
+function posteVoiture(guette) {
+  if (guette) { const [x, z] = surVoiture(cotePlayer * 1.7, -3.7); return [x, z, VOITURE.angle + Math.PI + cotePlayer * -.5]; }
+  const [x, z] = surVoiture(-cotePlayer * 2.1, .5), [vx, vz] = surVoiture(-cotePlayer * .4, 0); return [x, z, Math.atan2(vx - x, vz - z)];
+}
 /** Poste face à la porte : entre elle et la personne, ou devant elle si le joueur occupe déjà la place. */
 function posteDePorte(p, h) {
   const d = Math.hypot(p.x - h.x, p.z - h.z), devant = (l, a) => [p.x + p.nx * a - p.nz * l, p.z + p.nz * a + p.nx * l];
@@ -196,9 +343,13 @@ function bouger(dt, t) {
   const sf = Math.sin(formation), cf = Math.cos(formation);
   const dist = h => Math.hypot(h.x - P.x, h.z - P.z);
   if (controle && dist(controle) > DEPART && etat === 'jeu') controle = null;
-  if (!controle) { controle = gens.find(h => dist(h) < APPROCHE) ?? null; }
+  if (!controle) {
+    controle = gens.filter(h => dist(h) < APPROCHE).sort((a, b) => dist(a) - dist(b))[0] ?? null;
+    if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = cotePlayer; }
+  }
+  if (controle?.siege && Math.abs(P.x - VOITURE.x) > .9) cotePlayer = coteVoiture();
   const porte = controle && porteProche(controle);
-  if (!porte) guetteur = 1;
+  if (!porte) { if (!controle?.siege) guetteur = 1; }
   else { // le collègue du côté de la porte s'en charge ; marge pour éviter les échanges incessants
     const d = dist(controle) || 1, cote = (-(controle.z - P.z) * (porte.x - controle.x) + (controle.x - P.x) * (porte.z - controle.z)) / d;
     if (Math.abs(cote) > .8) guetteur = Math.sign(cote);
@@ -212,10 +363,12 @@ function bouger(dt, t) {
       const av = Math.cos(ANGLE), la = Math.sin(ANGLE) * g.cote, vx = fx * av - fz * la, vz = fz * av + fx * la;
       let ray = RAYON; const guette = g.cote === guetteur, max = guette ? RAYON + AVANCEE : RAYON;
       while (ray < max - .01 && libre(h.x + vx * (ray + .1), h.z + vz * (ray + .1), .35)) ray += .1; // s'arrête avant un obstacle
-      const but = guette && porte ? posteDePorte(porte, h) : [h.x + vx * ray, h.z + vz * ray];
+      const auto = h.siege && posteVoiture(guette); // [x, z, regard]
+      const but = auto ? auto.slice(0, 2) : guette && porte ? posteDePorte(porte, h) : [h.x + vx * ray, h.z + vz * ray];
       const reste = marcherVers(g, ...but, 5.5, dt);
       const dx = h.x - g.avant.x, dz = h.z - g.avant.z;
       if (reste > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
+      else if (auto) { cap = auto[2]; if (guette) regard = Math.sin(t * .7) * .5; }
       else if (!guette) cap = Math.atan2(dx, dz);                                // surveille la personne
       else if (porte) { cap = Math.atan2(porte.x - g.avant.x, porte.z - g.avant.z); regard = Math.sin(t * .7) * .2; } // surveille la porte
       else { cap = Math.atan2(-dx, -dz); regard = Math.sin(t * .7) * .55; }       // surveille les alentours
@@ -246,6 +399,7 @@ function vivre(dt, t) {
   for (const h of gens) {
     const dx = joueur.p.x - h.x, dz = joueur.p.z - h.z, d = Math.hypot(dx, dz), o = h.m.userData.os;
     if (d < mieux && etat === 'jeu') { mieux = d; cible = h; }
+    if (h.siege) { asseoir(h, d, dx, dz, dt, t); continue; }
     const vers = d < 7 ? Math.atan2(dx, dz) : h.angle;
     h.m.rotation.y += angle(vers - h.m.rotation.y) * (1 - Math.exp(-5 * dt));
     animer(h.m, 0, dt, t);
@@ -254,12 +408,31 @@ function vivre(dt, t) {
     o.brasD.rotation.x = -1.25 * h.geste - .5 * h.loin * att; o.coudeD.rotation.x = -.2 - 1.45 * h.loin * att; // regarde l'heure en attendant
     o.tete.rotation.x = .3 * h.loin; o.tete.rotation.y = Math.sin(t * .5 + h.x) * .5 * h.loin;
     o.corps.rotation.z = Math.sin(t * .9 + h.x) * .025;
-    if (h === enCours && petite.visible) {
-      if (!vol) { o.mainD.getWorldPosition(petite.position); petite.position.y += .07; petite.quaternion.copy(camera.quaternion); }
-      else { vol.t = Math.min(1, vol.t + dt / .5); camera.getWorldDirection(V); W.copy(camera.position).addScaledVector(V, .5); petite.position.lerpVectors(vol.de, W, vol.t ** 2); petite.quaternion.copy(camera.quaternion); }
-    }
+    presenter(h, o.mainD, dt);
   }
   $('action').hidden = !cible;
+  if (cible) $('action').lastElementChild.textContent = cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
+  // Moteur allumé : vibration, fumée et bruit selon la distance
+  voiture.m.position.y = Math.sin(t * 62) * .004; voiture.m.rotation.z = Math.sin(t * 47) * .0015;
+  fumee.forEach((f, i) => { const k = (t * .55 + i / fumee.length) % 1, [x, z] = surVoiture(-.55 + Math.sin(i * 9) * .12 * k, -2.35 - k * 1.1); f.position.set(x, .36 + k * .75, z); f.scale.setScalar(.06 + k * .24); f.material.opacity = .55 * (1 - k); });
+  if (moteurVolume) { const d = Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z); moteurVolume.gain.value = sonActif && jouable() ? .22 * Math.max(0, 1 - d / 30) ** 2 : 0; }
+}
+/** Le petit document passe de la main de la personne au centre de l'écran. */
+function presenter(h, main, dt) {
+  if (h !== enCours || !petite.visible) return;
+  if (!vol) { main.getWorldPosition(petite.position); petite.position.y += .07; }
+  else { vol.t = Math.min(1, vol.t + dt / .5); camera.getWorldDirection(V); W.copy(camera.position).addScaledVector(V, .5); petite.position.lerpVectors(vol.de, W, vol.t ** 2); }
+  petite.quaternion.copy(camera.quaternion);
+}
+/** Occupant de la voiture : seule la tête suit le joueur ; il tend le document par la fenêtre. */
+function asseoir(h, d, dx, dz, dt, t) {
+  const o = h.m.userData.os, s = h.siege, [bras, coude, main] = s > 0 ? [o.brasG, o.coudeG, o.mainG] : [o.brasD, o.coudeD, o.mainD];
+  animer(h.m, 0, dt, t); h.geste = amorti(h.geste, h.tend ? 1 : 0, 9, dt);
+  const cote = d < 8 ? Math.max(-1.3, Math.min(1.3, angle(Math.atan2(dx, dz) - VOITURE.angle))) : Math.sin(t * .5 + s) * .3;
+  o.tete.rotation.y = amorti(o.tete.rotation.y, cote, 5, dt);
+  if (s > 0) { o.brasG.rotation.x = o.brasD.rotation.x = -.75; o.coudeG.rotation.x = o.coudeD.rotation.x = -.75; } // mains sur le volant
+  bras.rotation.x *= 1 - h.geste; coude.rotation.x *= 1 - h.geste; bras.rotation.z = s * (.1 + 1.45 * h.geste);
+  presenter(h, main, dt);
 }
 let recul = 4.4, epaule = .6, biais = 0; // pendant un contrôle, la caméra s'écarte à droite et pivote pour montrer tout le monde
 const dansMur = (X, Z) => obstacles.some(o => o.mur && X > o.x0 - .3 && X < o.x1 + .3 && Z > o.z0 - .3 && Z < o.z1 + .3);
@@ -283,8 +456,8 @@ function cadrer(dt, t) {
 }
 function afficher() {
   for (const h of gens) {
-    V.set(h.x, 2.35, h.z).project(camera); const r = h.repere;
-    r.hidden = h.fait || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible;
+    V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
+    r.hidden = h.fait || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege || gens.some(g => g !== h && g.siege && h.siege && !g.fait && g.siege > h.siege);
     if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
   }
   const x = $('plan').getContext('2d'), k = 340 / 108, X = a => (a + 54) * k, Z = a => (a + 54) * k;
@@ -292,6 +465,7 @@ function afficher() {
   x.fillStyle = '#d9d2c4'; x.fillRect(X(-3), Z(19), 6 * k, 11 * k); x.fillStyle = '#565b66'; x.fillRect(0, Z(31.5), 340, 9 * k);
   for (const o of obstacles) if (o.mur) { x.fillStyle = '#0f1d45'; x.fillRect(X(o.x0), Z(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
   const point = (a, b, r, c) => { x.beginPath(); x.arc(X(a), Z(b), r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke(); };
+  { const o = voiture.o; x.fillStyle = '#4a8f6a'; x.fillRect(X(o.x0), Z(o.z0), 1.9 * k, 4.4 * k); }
   for (const h of gens) point(h.x, h.z, 10, h.fait ? '#5b9fce' : '#e3323f');
   for (const g of collegues) point(g.avant.x, g.avant.z, 5, '#2f6fd6');
   x.save(); x.translate(X(joueur.p.x), Z(joueur.p.z)); x.rotate(-joueur.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
@@ -316,4 +490,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { voiture, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
