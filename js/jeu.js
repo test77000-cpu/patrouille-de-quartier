@@ -13,7 +13,7 @@ const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 let rendu;
 try { rendu = new THREE.WebGLRenderer({ canvas: $('vue'), antialias: true }); }
-catch (e) { $('jouer').textContent = 'La 3D (WebGL) est désactivée dans ce navigateur'; throw e; }
+catch (e) { $('charge').textContent = 'La 3D (WebGL) est désactivée dans ce navigateur'; throw e; }
 rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap;
 
 await Promise.race([document.fonts?.load('800 40px "Barlow Condensed"').catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
@@ -78,10 +78,12 @@ const jouable = () => etat !== 'menu';
 addEventListener('keydown', e => {
   if (!jouable()) return;
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+  if (etat === 'placement' && clavierPlacement(e)) { e.preventDefault(); return; }
   if (e.repeat) return;
   touches.add(e.code);
   const chiffre = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (chiffre) repondre?.(chiffre[1] - 1);
   if (e.code === 'KeyM') basculerSon();
+  if (e.code === 'KeyR' && etat === 'jeu' && dispositif) ouvrirPlacement(dispositif.groupe);
   if (e.code === 'KeyE') { e.preventDefault(); agir(); }
   if (e.code === 'Space') sauter();
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
@@ -108,8 +110,9 @@ $('vue').addEventListener('pointermove', e => {
 for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e => { if (doigts.get(e.pointerId)?.marche) stick.x = stick.y = 0; doigts.delete(e.pointerId); });
 $('action').onclick = () => agir(); $('saut').onclick = () => sauter();
 $('fond-carte').onclick = () => rendreCarte();
-$('jouer').onclick = () => { commencer(); if (!tactile) verrouiller(); };
-function commencer() { etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; $('jouer').blur(); ouvrirSon(); }
+for (const m of ['facile', 'difficile']) $(m).onclick = () => { commencer(m); if (!tactile) verrouiller(); };
+let mode = 'facile';
+function commencer(m) { mode = m === 'difficile' ? m : 'facile'; etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); ouvrirSon(); }
 function sauter() { if (etat === 'jeu' && joueur.p.y === 0) joueur.vy = 5.6; }
 
 /* ---------- Son ---------- */
@@ -259,6 +262,106 @@ async function terminer(h, texte) {
 }
 function majObjectifs() { gens.forEach(g => g.li.classList.toggle('fait', g.fait)); $('compte').textContent = `${gens.filter(g => g.fait).length}/${gens.length}`; }
 
+/* ---------- Mode difficile : le joueur place ses collègues sur une carte vue du haut ---------- */
+const DEMANDE = 10, FIN = 12, TAILLE = 26;    // mètres : distance où l'on demande, où l'on libère, côté de la carte
+const NOMS = { [-1]: ['Gendarme de gauche', '#2f6fd6', 'G'], 1: ['Gendarme de droite', '#7a3fc4', 'D'] };
+let dispositif = null;                        // { groupe, postes: { -1: {x,z,cap}, 1: {x,z,cap} } }
+let plan = null;                              // placement en cours : { groupe, cx, cz, postes, actif, image, geste }
+const groupeDe = h => h.siege ? 'voiture' : h.id, membres = g => gens.filter(h => groupeDe(h) === g), fini = g => membres(g).every(h => h.fait);
+function suivreDispositif(dist) {
+  const d = g => Math.min(...membres(g).map(dist));
+  if (dispositif && etat === 'jeu' && d(dispositif.groupe) > (fini(dispositif.groupe) ? DEPART : FIN)) dispositif = null;
+  if (!dispositif && etat === 'jeu') { const g = [...new Set(gens.map(groupeDe))].find(g => !fini(g) && d(g) < DEMANDE); if (g) ouvrirPlacement(g); }
+  $('replacer').hidden = !dispositif || etat !== 'jeu';
+}
+/** Photographie le quartier du dessus. Tout ce qui dépasse 2,6 m est coupé, pour voir sous les arbres et les auvents. */
+function vueDuHaut(cx, cz) {
+  const c = new THREE.OrthographicCamera(-TAILLE / 2, TAILLE / 2, TAILLE / 2, -TAILLE / 2, .01, 10);
+  c.position.set(cx, 2.6, cz); c.up.set(0, 0, -1); c.lookAt(cx, 0, cz);
+  const caches = [joueur.m, ...collegues.map(g => g.m)], vus = caches.map(o => o.visible); caches.forEach(o => o.visible = false);
+  soleil.target.position.set(cx, 0, cz); soleil.position.set(cx + 34, 62, cz + 38);
+  rendu.setPixelRatio(1); rendu.setSize(900, 900, false); rendu.render(scene, c); const url = $('vue').toDataURL('image/png');
+  caches.forEach((o, i) => o.visible = vus[i]); taille(); return url;
+}
+function ouvrirPlacement(groupe) {
+  const m = membres(groupe), cx = m.reduce((a, h) => a + h.x, 0) / m.length, cz = m.reduce((a, h) => a + h.z, 0) / m.length;
+  etat = 'placement'; touches.clear(); stick.x = stick.y = 0; doigts.clear(); dire();
+  const anciens = dispositif?.groupe === groupe ? dispositif.postes : {};
+  plan = { groupe, cx, cz, postes: { [-1]: anciens[-1] && { ...anciens[-1] }, 1: anciens[1] && { ...anciens[1] } }, actif: -1, image: vueDuHaut(cx, cz), geste: null, verrou: !!document.pointerLockElement };
+  if (plan.verrou) document.exitPointerLock();
+  $('replacer').hidden = true; $('placement').hidden = false; conseil(); dessinerPlan();
+}
+function conseil(refus) {
+  $('p-aide').classList.toggle('non', !!refus);
+  $('p-aide').textContent = refus ?? (tactile ? 'Touche la carte pour placer un gendarme, puis glisse pour choisir où il regarde.' : 'Clique sur la carte pour placer un gendarme. Garde le bouton enfoncé et glisse pour choisir où il regarde.');
+}
+const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
+  && libre(x, z, .38) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > .8 && !(plan.postes[-cote] && Math.hypot(x - plan.postes[-cote].x, z - plan.postes[-cote].z) < .8);
+const versCible = (x, z) => { const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return Math.atan2(h.x - x, h.z - z); };
+function poser(cote, x, z, cap) {
+  if (!placeLibre(x, z, cote)) { conseil('Cette place est occupée ou hors de portée. Choisis un autre endroit.'); return false; }
+  plan.postes[cote] = { x, z, cap: cap ?? versCible(x, z) }; conseil(); return true;
+}
+function dessinerPlan() {
+  const X = x => x - plan.cx + TAILLE / 2, Z = z => z - plan.cz + TAILLE / 2, u = TAILLE / ($('p-carte').clientWidth || 400); // u = un pixel, en mètres
+  const texte = (x, y, t, px = 15) => `<text x="${x}" y="${y}" font-size="${px * u}" fill="#fff" stroke="#0f1d45" stroke-width="${4 * u}">${t}</text>`;
+  let h = `<image href="${plan.image}" width="${TAILLE}" height="${TAILLE}"/>`;
+  for (const o of obstacles) if (o.mur) h += `<rect x="${X(o.x0)}" y="${Z(o.z0)}" width="${o.x1 - o.x0}" height="${o.z1 - o.z0}" fill="#0f1d45"/>`;
+  for (const p of PORTES) if (Math.abs(p.x - plan.cx) < 13 && Math.abs(p.z - plan.cz) < 13) h += `<rect x="${X(p.x) - (p.nx ? .18 : 1.7)}" y="${Z(p.z) - (p.nx ? 1.7 : .18)}" width="${p.nx ? .36 : 3.4}" height="${p.nx ? 3.4 : .36}" fill="#f2c230"/>` + texte(X(p.x) - p.nx * 34 * u, Z(p.z) - p.nz * 14 * u + 5 * u, 'Porte');
+  if (plan.groupe === 'voiture') { const [ax, az] = surVoiture(0, 2.3); h += texte(X(ax), Z(az) - 8 * u, 'Avant'); }
+  for (const p of membres(plan.groupe)) h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r="${p.siege ? .34 : .55}" fill="none" stroke="#e3323f" stroke-width="${3 * u}"/>` + texte(X(p.x) + (p.siege ? -p.siege * 46 * u : 0), Z(p.z) + (p.siege ? 5 * u : .55 + 17 * u), p.role);
+  const P = joueur.p; h += `<g transform="translate(${X(P.x)} ${Z(P.z)}) rotate(${-joueur.cap * 57.2958})"><path d="M0-.75.55.6 0 .3-.55.6Z" fill="#e3323f" stroke="#fff" stroke-width="${2 * u}"/></g>` + texte(X(P.x), Z(P.z) + .6 + 17 * u, 'Toi');
+  const R = Math.max(.42, 13 * u), L = R + 20 * u;
+  for (const c of [-1, 1]) {
+    const p = plan.postes[c]; if (!p) continue; const x = X(p.x), y = Z(p.z), dx = Math.sin(p.cap), dy = Math.cos(p.cap), cone = [-.45, .45].map(a => `${x + Math.sin(p.cap + a) * 4} ${y + Math.cos(p.cap + a) * 4}`);
+    h += `<path d="M${x} ${y}L${cone[0]}A4 4 0 0 0 ${cone[1]}Z" fill="${NOMS[c][1]}" opacity=".3" pointer-events="none"/>
+      <line x1="${x}" y1="${y}" x2="${x + dx * L}" y2="${y + dy * L}" stroke="#fff" stroke-width="${3 * u}"/>
+      <circle class="poignee" data-tourne="${c}" cx="${x + dx * L}" cy="${y + dy * L}" r="${14 * u}" fill="#0000"/><circle cx="${x + dx * L}" cy="${y + dy * L}" r="${6 * u}" fill="#fff" pointer-events="none"/>
+      <g class="pion" data-pion="${c}"><circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="#0000"/><circle cx="${x}" cy="${y}" r="${R}" fill="${NOMS[c][1]}" stroke="#fff" stroke-width="${(plan.actif === c ? 4 : 2) * u}"/><text x="${x}" y="${y + 5.5 * u}" font-size="${16 * u}" fill="#fff">${NOMS[c][2]}</text></g>`;
+  }
+  const e = 5; h += `<path d="M.8 ${TAILLE - .8}h${e}" stroke="#fff" stroke-width="${4 * u}"/>` + texte(.8 + e / 2, TAILLE - 1 - 5 * u, '5 m');
+  $('p-carte').innerHTML = h;
+  for (const [id, c] of [['p-gauche', -1], ['p-droite', 1]]) { $(id).setAttribute('aria-pressed', plan.actif === c); $(id).lastElementChild.textContent = NOMS[c][0] + (plan.postes[c] ? '' : ' : à placer'); }
+  $('p-valider').disabled = !(plan.postes[-1] && plan.postes[1]);
+}
+const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-carte').clientLeft, l = $('p-carte').clientWidth; return [plan.cx + ((e.clientX - r.left - b) / l - .5) * TAILLE, plan.cz + ((e.clientY - r.top - b) / l - .5) * TAILLE]; };
+$('p-carte').addEventListener('pointerdown', e => {
+  if (!plan) return; e.preventDefault();
+  const [x, z] = surPlan(e), pion = e.target.closest?.('[data-pion]')?.dataset.pion, tourne = e.target.dataset?.tourne;
+  if (pion) { plan.actif = +pion; plan.geste = { type: 'bouge' }; }
+  else if (tourne) { plan.actif = +tourne; plan.geste = { type: 'tourne' }; }
+  else { // le prochain gendarme non placé est choisi d'office
+    if (plan.postes[plan.actif] && !plan.postes[-plan.actif]) plan.actif = -plan.actif;
+    if (poser(plan.actif, x, z)) plan.geste = { type: 'pose' };
+  }
+  try { $('p-carte').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
+  dessinerPlan();
+});
+$('p-carte').addEventListener('pointermove', e => {
+  if (!plan?.geste) return; const [x, z] = surPlan(e), p = plan.postes[plan.actif], d = Math.hypot(x - p.x, z - p.z);
+  if (plan.geste.type === 'bouge') { if (placeLibre(x, z, plan.actif)) { p.x = x; p.z = z; } }
+  else if (d > (plan.geste.type === 'pose' ? .8 : .2)) p.cap = Math.atan2(x - p.x, z - p.z);
+  dessinerPlan();
+});
+for (const n of ['pointerup', 'pointercancel']) $('p-carte').addEventListener(n, () => { if (plan) plan.geste = null; });
+for (const [id, c] of [['p-gauche', -1], ['p-droite', 1]]) $(id).onclick = () => { plan.actif = c; dessinerPlan(); };
+/** Au clavier : flèches pour déplacer, Maj + flèches pour tourner, E pour valider. */
+function clavierPlacement(e) {
+  if (e.code === 'KeyE') { if (!e.repeat) validerPlacement(); return true; }
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.code]; if (!d) return false;
+  const p = plan.postes[plan.actif];
+  if (!p) { for (let a = 0; a < 6.3; a += .4) if (placeLibre(joueur.p.x + Math.cos(a) * 1.6, joueur.p.z + Math.sin(a) * 1.6, plan.actif)) { poser(plan.actif, joueur.p.x + Math.cos(a) * 1.6, joueur.p.z + Math.sin(a) * 1.6); break; } }
+  else if (e.shiftKey) p.cap -= (d[0] || d[1]) * .26; else poser(plan.actif, p.x + d[0] * .4, p.z + d[1] * .4, p.cap);
+  dessinerPlan(); return true;
+}
+function validerPlacement() {
+  if (!plan?.postes[-1] || !plan.postes[1]) return;
+  dispositif = { groupe: plan.groupe, postes: plan.postes }; const v = plan.verrou; plan = null;
+  $('placement').hidden = true; etat = 'jeu'; document.activeElement?.blur(); if (v) verrouiller(); else $('aide').hidden = false;
+}
+$('p-valider').onclick = validerPlacement; $('replacer').onclick = () => { if (dispositif && etat === 'jeu') ouvrirPlacement(dispositif.groupe); };
+addEventListener('resize', () => { if (plan) dessinerPlan(); });
+
 /* ---------- Boucle ---------- */
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 let formation = 0; // direction de l'escorte, suit le corps du joueur
@@ -271,20 +374,21 @@ function placeCollegue(cote, sx, cx) {
   }
   return [cote * .6, .35];
 }
-/** Le segment a-b traverse-t-il la voiture ? */
-function coupeVoiture(ax, az, bx, bz) {
-  const o = voiture.o, m = .3; let t0 = 0, t1 = 1;
+/** Le segment a-b traverse-t-il l'obstacle rectangulaire o ? */
+function coupe(o, ax, az, bx, bz) {
+  const m = .3; let t0 = 0, t1 = 1;
   for (const [a, b, lo, hi] of [[ax, bx, o.x0 - m, o.x1 + m], [az, bz, o.z0 - m, o.z1 + m]]) {
     const d = b - a; if (Math.abs(d) < 1e-6) { if (a <= lo || a >= hi) return false; continue; }
     const u = (lo - a) / d, v = (hi - a) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
   }
   return t0 < t1;
 }
-/** Prochain point à viser pour contourner la voiture par le chemin le plus court. */
+/** Prochain point à viser pour contourner le premier obstacle rencontré, par le chemin le plus court. */
 function etape(ax, az, bx, bz) {
-  if (!coupeVoiture(ax, az, bx, bz)) return [bx, bz];
-  const o = voiture.o, m = .7, coins = [[o.x0 - m, o.z0 - m], [o.x1 + m, o.z0 - m], [o.x1 + m, o.z1 + m], [o.x0 - m, o.z1 + m]];
-  const L = (p, q) => coupeVoiture(...p, ...q) ? Infinity : Math.hypot(p[0] - q[0], p[1] - q[1]), A = [ax, az], B = [bx, bz];
+  const genants = obstacles.filter(o => o.r === undefined && coupe(o, ax, az, bx, bz)), loin = o => Math.hypot(Math.max(o.x0 - ax, 0, ax - o.x1), Math.max(o.z0 - az, 0, az - o.z1));
+  if (!genants.length) return [bx, bz];
+  const o = genants.sort((a, b) => loin(a) - loin(b))[0], m = .7, coins = [[o.x0 - m, o.z0 - m], [o.x1 + m, o.z0 - m], [o.x1 + m, o.z1 + m], [o.x0 - m, o.z1 + m]];
+  const L = (p, q) => coupe(o, ...p, ...q) ? Infinity : Math.hypot(p[0] - q[0], p[1] - q[1]), A = [ax, az], B = [bx, bz];
   let mieux = Infinity, but = B;
   for (const c of coins) { const cout = L(A, c) + Math.min(L(c, B), ...coins.filter(d => d !== c).map(d => L(c, d) + L(d, B))); if (cout < mieux) { mieux = cout; but = c; } }
   return but;
@@ -344,8 +448,9 @@ function bouger(dt, t) {
   formation = angle(formation + angle(joueur.cap - formation) * (1 - Math.exp(-5 * dt)));
   const sf = Math.sin(formation), cf = Math.cos(formation);
   const dist = h => Math.hypot(h.x - P.x, h.z - P.z);
-  if (controle && dist(controle) > DEPART && etat === 'jeu') controle = null;
-  if (!controle) {
+  if (mode === 'difficile') suivreDispositif(dist);
+  else if (controle && dist(controle) > DEPART && etat === 'jeu') controle = null;
+  if (!controle && mode === 'facile') {
     controle = gens.filter(h => dist(h) < APPROCHE).sort((a, b) => dist(a) - dist(b))[0] ?? null;
     if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = -cotePlayer; } // celui qui est déjà du côté du capot part à l'avant
   }
@@ -359,7 +464,10 @@ function bouger(dt, t) {
   for (const g of collegues) {
     const monde = (l, a) => [P.x + cf * l - sf * a, P.z - sf * l - cf * a], ax = g.avant.x, az = g.avant.z;
     let cap = formation + Math.PI, regard = 0;
-    if (controle) {
+    if (dispositif) { // mode difficile : place choisie par le joueur
+      g.mode = 'poste'; const p = dispositif.postes[g.cote];
+      if (marcherVers(g, p.x, p.z, 5.5, dt) > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az); else { cap = p.cap; regard = Math.sin(t * .7) * .2; }
+    } else if (controle) {
       g.mode = 'poste';
       const h = controle, d = dist(h) || 1, fx = (h.x - P.x) / d, fz = (h.z - P.z) / d; // axe joueur -> personne ; sa droite est (-fz, fx)
       const av = Math.cos(ANGLE), la = Math.sin(ANGLE) * g.cote, vx = fx * av - fz * la, vz = fz * av + fx * la;
@@ -446,7 +554,7 @@ function cadrer(dt, t) {
     return;
   }
   if (camera.view?.enabled) camera.clearViewOffset();
-  const face = cible || etat !== 'jeu'; epaule = amorti(epaule, face ? 2.7 : .6, 3, dt); biais = amorti(biais, face ? .3 : 0, 3, dt);
+  const face = cible || enCours; epaule = amorti(epaule, face ? 2.7 : .6, 3, dt); biais = amorti(biais, face ? .3 : 0, 3, dt);
   const s = Math.sin(lacet), c = Math.cos(lacet);
   while (epaule > .3 && dansMur(joueur.p.x + c * epaule, joueur.p.z - s * epaule)) epaule -= .1;
   const h = Math.cos(tangage), P = joueur.p, ox = P.x + c * epaule, oz = P.z - s * epaule, oy = P.y * .7 + 1.8;
@@ -485,11 +593,11 @@ function image(ms) {
 }
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: jouable(), x: joueur.p.x, z: joueur.p.z, lacet, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: jouable(), mode, x: joueur.p.x, z: joueur.p.z, lacet, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
-  if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => g.fait = !!d.faits?.[i]); majObjectifs(); commencer(); }
-  $('jouer').disabled = false; $('jouer').textContent = 'Commencer la patrouille'; requestAnimationFrame(image);
+  if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => g.fait = !!d.faits?.[i]); majObjectifs(); commencer(d.mode); }
+  $('charge').hidden = true; $('facile').disabled = $('difficile').disabled = false; requestAnimationFrame(image);
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { voiture, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { voiture, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };

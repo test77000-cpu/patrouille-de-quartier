@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Patrouille de quartier</title>
-<meta name="claude:search" content="Jeu 3D à la troisième personne, vue de type Fortnite. Le joueur est un gendarme escorté par deux collègues qui marchent devant lui, à gauche et à droite. Il parcourt un quartier d'immeubles et contrôle deux habitants ainsi que le conducteur et le passager d'une voiture. Il choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Une demande non justifiée déclenche un signal d'erreur. Graphismes low-poly simples.">
+<meta name="claude:search" content="Jeu 3D à la troisième personne, vue de type Fortnite. Le joueur est un gendarme escorté par deux collègues qui marchent devant lui, à gauche et à droite. Il parcourt un quartier d'immeubles et contrôle deux habitants ainsi que le conducteur et le passager d'une voiture. Il choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. En mode difficile, il place aussi ses collègues sur une carte vue du haut. Graphismes low-poly simples.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -24,6 +24,7 @@
   <button id="action" hidden><kbd>E</kbd><span>Demander la carte d'identité</span></button>
   <div id="dialogue" role="status" hidden><strong></strong><p></p><div id="choix"></div></div>
   <div id="manette"><i></i></div>
+  <button id="replacer" hidden><kbd>R</kbd><span>Replacer les gendarmes</span></button>
   <button id="saut">Sauter</button>
   <button id="son" aria-pressed="true">Son activé</button>
 </div>
@@ -39,6 +40,17 @@
   <button id="rendre"><kbd>E</kbd><span>Rendre le document</span></button>
 </div>
 
+<div id="placement" role="dialog" aria-labelledby="p-titre" hidden>
+  <h2 id="p-titre">Où places-tu les gendarmes ?</h2>
+  <p id="p-aide"></p>
+  <svg id="p-carte" viewBox="0 0 26 26" role="img" aria-label="Carte vue du haut, centrée sur le contrôle"></svg>
+  <div id="p-choix">
+    <button id="p-gauche"><b>G</b><span></span></button>
+    <button id="p-droite"><b>D</b><span></span></button>
+    <button id="p-valider" disabled>Valider</button>
+  </div>
+</div>
+
 <div id="erreur" role="alertdialog" aria-labelledby="e-titre" aria-describedby="e-texte" hidden>
   <section>
     <h2 id="e-titre">Erreur</h2>
@@ -50,7 +62,9 @@
 <main id="menu">
   <h1>Patrouille de quartier</h1>
   <p>Deux habitants attendent, au pied du bâtiment A et au milieu de la place. À droite de la place, une voiture a le moteur allumé. Contrôle tout le monde et choisis bien tes réponses.</p>
-  <button id="jouer" disabled>Chargement…</button>
+  <p id="charge">Chargement…</p>
+  <button class="mode" id="facile" disabled><strong>Mode facile</strong><span>Les autres gendarmes se placent automatiquement.</span></button>
+  <button class="mode" id="difficile" disabled><strong>Mode difficile</strong><span>Les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle.</span></button>
   <ul class="touches clavier">
     <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer</li>
     <li><kbd>Souris</kbd> ou <kbd>←</kbd><kbd>→</kbd> regarder</li>

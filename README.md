@@ -12,6 +12,11 @@ python3 -m http.server 8000
 
 Puis ouvrir http://localhost:8000
 
+## Modes
+
+- **Mode facile** : les autres gendarmes se placent automatiquement.
+- **Mode difficile** : les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour placer un gendarme, glisser pour choisir où il regarde.
+
 ## Commandes
 
 | Action | Touche |
@@ -22,6 +27,7 @@ Puis ouvrir http://localhost:8000
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
+| Replacer les gendarmes (mode difficile) | R |
 | Couper le son | M |
 
 Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder.
