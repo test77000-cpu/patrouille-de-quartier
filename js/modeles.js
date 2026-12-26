@@ -124,6 +124,15 @@ export function creerHabitant({ peau, cheveux, haut, bas, chaussures, coiffure, 
   return g;
 }
 
+/** Équipement tenu en main : 'pistolet', 'taser', 'menottes' ou 'mains' (mains gantées de la vue à la première personne). */
+export function creerEquipement(nom) {
+  if (B.pret) return B.copie(nom);
+  const g = new THREE.Group();
+  if (nom === 'menottes') { for (const s of [-1, 1]) piece(g, new THREE.TorusGeometry(.034, .005, 8, 20), '#c3c8cf', s * .05, 0, 0); return g; }
+  if (nom === 'mains') { for (const s of [-1, 1]) piece(g, new THREE.CapsuleGeometry(.04, .3, 5, 12), '#14161c', s * .06, -.1, -.2).rotation.x = 1.1; return g; }
+  piece(g, boite(.032, .045, .18), nom === 'taser' ? '#f2c418' : '#24272d', 0, .05, .045); piece(g, boite(.03, .1, .05), '#15171b', 0, -.025, -.02); return g;
+}
+
 export function creerPetiteCarte(texte, fond) {
   return new THREE.Mesh(boite(.17, .107, .004), [0, 1, 2, 3, 4, 5].map(i => i < 4 ? mat(fond) : new THREE.MeshBasicMaterial({ map: texteTexture(texte, fond, '#14224a', 256, 160) })));
 }

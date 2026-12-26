@@ -13,6 +13,7 @@ kbd{font:700 16px/1 var(--t);background:#fff;color:var(--nuit);border-radius:5px
 #menu{position:fixed;inset:0 auto 0 0;width:min(430px,44%);background:var(--nuit);padding:clamp(20px,4vw,44px);display:flex;flex-direction:column;justify-content:safe center;gap:18px;overflow:auto}
 #menu h1{font:800 clamp(38px,5.4vw,58px)/.98 var(--t)}
 #menu .mode{display:block;text-align:left;padding:14px 18px;flex:none}#menu .mode strong{display:block;font:700 25px/1.1 var(--t)}#menu .mode span{display:block;margin-top:5px;font:500 16px/1.35 Barlow,sans-serif}#menu #difficile:not(:disabled){background:#26407f}#menu #difficile:not(:disabled):hover{background:#3557a8}
+#version{margin-top:-10px;font:600 18px/1 var(--t);color:var(--ciel)}
 .touches{color:#dbe6fb;display:grid;gap:9px;font-size:16px}.touches kbd{margin-right:4px}
 .tactile{display:none}
 
@@ -75,6 +76,11 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #p-gauche b{background:#2f6fd6}#p-droite b{background:#7a3fc4}
 #p-choix #p-valider{background:var(--rouge);min-width:120px}#p-choix #p-valider:disabled{background:#5a668c;cursor:not-allowed}
 #vue-jeu{position:fixed;right:16px;top:248px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#vue-jeu:hover{background:#26407f}
+#armement{position:fixed;right:16px;top:300px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#armement:hover{background:#26407f}
+#armes{position:fixed;right:16px;top:352px;display:grid;gap:6px;background:var(--nuit);border-radius:10px;padding:8px;z-index:3}#armes button{justify-content:flex-start;min-height:46px;padding:8px 14px;font-size:18px;background:#26407f}#armes button:hover{background:#3557a8}#armes button[aria-pressed=true]{background:#fff;color:var(--nuit)}#armes button[aria-pressed=true] kbd{background:var(--nuit);color:#fff}
+#tirer,#interpeller{position:fixed;left:50%;bottom:15%;translate:-50% 0;white-space:nowrap}#tirer{bottom:calc(15% - 58px);background:#f2c418;color:#14181f}#tirer:hover{background:#ffd84a}#tirer kbd{background:#14181f;color:#fff}
+#hud.controle #armement{top:16px}#hud.controle #armes{top:68px}#hud.controle #tirer{bottom:auto;top:16px}
+#viseur{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0f1d4599;pointer-events:none}#viseur.pret{background:#f2c418}
 #choix-vue{display:grid;grid-template-columns:1fr 1fr;gap:8px}#choix-vue button{min-height:44px;padding:8px;font-size:17px;justify-content:center;background:none;border:2px solid #26407f}#choix-vue button:hover{background:#26407f}#choix-vue button[aria-pressed=true]{background:#fff;border-color:#fff;color:var(--nuit)}
 #replacer{position:fixed;left:16px;bottom:16px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#replacer:hover{background:#26407f}
 @media(pointer:coarse){
@@ -82,12 +88,12 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
  #saut{display:flex;position:fixed;right:20px;bottom:26px;background:var(--nuit);width:84px;height:84px;padding:0;border-radius:50%}
  #manette{display:block;position:fixed;left:22px;bottom:26px;width:116px;height:116px;border-radius:50%;background:#0f1d4580;border:2px solid #fff9;pointer-events:none}
  #manette i{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:#fff}
- #action{bottom:170px}#dialogue{bottom:165px}#dialogue:has(button){bottom:16px;z-index:2}#choix kbd{display:none}#erreur kbd,#replacer kbd,#vue-jeu kbd{display:none}#replacer{left:auto;right:16px;bottom:122px}
+ #action,#interpeller{bottom:170px}#tirer{bottom:230px}#dialogue{bottom:165px}#dialogue:has(button){bottom:16px;z-index:2}#choix kbd{display:none}#erreur kbd,#replacer kbd,#vue-jeu kbd,#armement kbd,#armes kbd,#tirer kbd,#interpeller kbd{display:none}#replacer{left:auto;right:16px;bottom:122px}
 }
 @media(max-width:700px){
  #menu{background:#0f1d45fa;inset:auto 0 0 0;width:100%;max-height:62%;padding:20px;gap:14px;justify-content:flex-start}
  #menu h1{font-size:38px}
- #plan{width:108px;height:108px;top:10px;right:10px}#son{right:10px;top:126px}#vue-jeu{right:10px;top:178px}#placement h2{font-size:27px}#p-carte{width:min(100%,calc(100vh - 270px))}
+ #plan{width:108px;height:108px;top:10px;right:10px}#son{right:10px;top:126px}#vue-jeu{right:10px;top:178px}#armement{right:10px;top:230px}#armes{right:10px;top:282px}#hud.controle #tirer{left:10px;translate:none}#placement h2{font-size:27px}#p-carte{width:min(100%,calc(100vh - 270px))}
  #objectifs{top:10px;left:10px;max-width:calc(100% - 138px);padding:9px 12px}#objectifs li{font-size:15px}
  #aide{top:130px;width:max-content;max-width:calc(100% - 20px)}
 }

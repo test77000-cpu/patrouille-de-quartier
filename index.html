@@ -26,6 +26,11 @@
   <div id="manette"><i></i></div>
   <button id="replacer" hidden><kbd>R</kbd><span>Replacer les gendarmes</span></button>
   <button id="saut">Sauter</button>
+  <button id="armement" aria-expanded="false" aria-controls="armes"><kbd>F</kbd><span>Armement</span></button>
+  <div id="armes" role="group" aria-label="Choisir une arme" hidden><button aria-pressed="false"><kbd>1</kbd><span>PA SIG PRO 2022</span></button><button aria-pressed="false"><kbd>2</kbd><span>Taser</span></button><button aria-pressed="true"><kbd>3</kbd><span>Aucune arme</span></button></div>
+  <button id="tirer" hidden><kbd>T</kbd><span>Tirer au Taser</span></button>
+  <button id="interpeller" hidden><kbd>E</kbd><span>Interpeller</span></button>
+  <i id="viseur" hidden></i>
   <button id="vue-jeu"><kbd>V</kbd><span>Vue 1re personne</span></button>
   <button id="son" aria-pressed="true">Son activé</button>
 </div>
@@ -62,6 +67,7 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
+  <p id="version">Version 2.0</p>
   <p>Deux habitants attendent, au pied du bâtiment A et au milieu de la place. En haut à droite de la place, une voiture a le moteur allumé. Contrôle tout le monde et choisis bien tes réponses.</p>
   <p id="charge">Chargement…</p>
   <div id="choix-vue" role="group" aria-label="Vue"><button id="vue-3" aria-pressed="true">Vue 3e personne</button><button id="vue-1" aria-pressed="false">Vue 1re personne</button></div>
@@ -71,6 +77,7 @@
     <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer</li>
     <li><kbd>Souris</kbd> ou <kbd>←</kbd><kbd>→</kbd> regarder</li>
     <li><kbd>V</kbd> changer de vue</li>
+    <li><kbd>F</kbd> armement, <kbd>T</kbd> ou clic tirer au Taser</li>
     <li><kbd>Espace</kbd> sauter</li>
     <li><kbd>E</kbd> parler</li>
     <li><kbd>1</kbd> à <kbd>4</kbd> répondre</li>

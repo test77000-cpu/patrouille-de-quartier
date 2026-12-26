@@ -8,11 +8,11 @@ const TEXTURES = ['herbe', 'bitume', 'pave', 'dalle', 'facade', 'herbe_n', 'bitu
 const modeles = {}, textures = {};
 /** Vrai si les modèles Blender sont prêts ; sinon le jeu garde ses modèles simples. */
 export let pret = false;
-export const decor = nom => modeles.decor.getObjectByName(nom);
+export const decor = nom => (modeles.decor.getObjectByName(nom) ?? modeles.armes.getObjectByName(nom));
 
 /** Charge tout ; avancement(0..1) est appelé au fil des octets reçus. */
 export async function charger(avancement) {
-  const recu = {}, taille = { decor: 2e6 }, noms = [...PERSONNES, 'decor'];
+  const recu = {}, taille = { decor: 2e6, armes: 6e5 }, noms = [...PERSONNES, 'decor', 'armes'];
   const suivi = () => avancement(Math.min(1, noms.reduce((s, n) => s + (recu[n] ?? 0), 0) / noms.reduce((s, n) => s + (taille[n] ?? 1.1e6), 0)));
   // Les images des .glb passent par des balises <img> (blob:) : fetch(blob:) est interdit dans certains cadres.
   const lire = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'images' }; });
@@ -83,10 +83,10 @@ export function personnage(nom, ecart = .05) {
   const maj = racine.updateMatrixWorld;
   racine.updateMatrixWorld = function (force) {
     const u = g.userData, pose = (j, k, p) => { // le pied reste à plat au sol, le genou plié raccourcit la jambe
-      const a = os[j].rotation.x, c = a + os[k].rotation.x; os[p].rotation.x = u.assis ? .25 : Math.max(-.75, Math.min(.6, -c * (u.enLair ? .4 : .8))); return L1 * Math.cos(a) + L2 * Math.cos(c);
+      const a = os[j].rotation.x, c = a + os[k].rotation.x; os[p].rotation.x = u.couche > .5 ? 1.1 : u.assis ? .25 : Math.max(-.75, Math.min(.6, -c * (u.enLair ? .4 : .8))); return L1 * Math.cos(a) + L2 * Math.cos(c);
     };
     const h = Math.max(pose('jambeG', 'genouG', 'piedG'), pose('jambeD', 'genouD', 'piedD'));
-    racine.position.y = bas - (u.assis || u.enLair ? 0 : L1 + L2 - h) + (os.corps.position.y - .92) * .3;
+    racine.position.y = bas - (u.assis || u.enLair ? 0 : (L1 + L2 - h) * (1 - (u.couche ?? 0))) + (os.corps.position.y - .92) * .3;
     for (const [o, p, q, r] of liens) o.quaternion.copy(p).multiply(q).multiply(r);
     maj.call(this, true);
   };

@@ -24,6 +24,9 @@ Puis ouvrir http://localhost:8000
 | Se déplacer | Z Q S D |
 | Regarder | Souris ou ← → |
 | Changer de vue (3e ou 1re personne) | V |
+| Armement (PA SIG PRO 2022, Taser, aucune arme) | F, puis 1 à 3 |
+| Tirer au Taser | T ou clic |
+| Interpeller une personne au sol | E |
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
@@ -52,6 +55,7 @@ export MAKEHUMAN_DATA=...    # dossier data de MakeHuman
 python blender/preparer.py "$MAKEHUMAN_DATA"
 python blender/personnages.py chef   # ou collegue_d, collegue_g, immeuble, place, conducteur, passager
 python blender/decor.py
+python blender/armes.py
 ```
 
 Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles/` et les `.webp` dans `modeles/textures/`. L'apparence des personnages (âge, carrure, visage, coiffure, tenue) se règle dans `SPECS`, à la fin de `personnages.py`.
