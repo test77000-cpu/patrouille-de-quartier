@@ -665,7 +665,7 @@ function reference(x, y, n) {
   if (n < .05) { refTouche = ''; demiTour = false; return refCap = lacet; }
   if (premiere) return refCap = lacet;
   if (stick.x || stick.y) { // manette : on dirige en continu, sauf pour un demi-tour
-    const a = Math.abs(Math.atan2(x, -y)), avant = demiTour; demiTour = a > (demiTour ? 1.9 : 2.4); if (!demiTour || !avant) refCap = lacet; return refCap;
+    const a = Math.abs(Math.atan2(x, -y)), avant = demiTour; demiTour = a > (demiTour ? 1.9 : 2.4); if (!demiTour || !avant) refCap = angle(lacet - biais); return refCap; // le décalage de la caméra ne dévie pas la marche
   }
   const t = `${Math.sign(x)},${Math.sign(y)}`; if (t !== refTouche) { refTouche = t; refCap = lacet; }
   return refCap;
@@ -954,6 +954,9 @@ function yeux(dt) {
     const e = camera.aspect < 1, but = 2 * Math.atan(Math.min(Math.max(demi / camera.aspect, Math.tan((e ? 80 : 68) * Math.PI / 360)), Math.tan((e ? 100 : 80) * Math.PI / 360))) * 180 / Math.PI;
     camera.fov = amorti(camera.fov, but, 3, dt); camera.updateProjectionMatrix();
   }
+  if (!vueAuto && etat === 'jeu' && joueur.vitesse > .3 && performance.now() - regardLibre > 1200) { // en marchant, le regard ne laisse pas sortir la personne de l'image
+    const h = approche = enVueDevant(lacet); if (h) { const e = angle(versPersonne(h) - lacet), m = Math.min(.3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .5); if (Math.abs(e) > m) lacet = angle(lacet + (e - Math.sign(e) * m) * (1 - Math.exp(-3 * dt))); }
+  }
   if (vueAuto) {
     lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
     if (!enCours && Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
@@ -961,7 +964,32 @@ function yeux(dt) {
   const pas = Math.sin(joueur.m.userData.phase * 2) * .018 * Math.min(1, joueur.vitesse / 2);
   camera.position.set(P.x - Math.sin(lacet) * .1, P.y + 1.68 + pas, P.z - Math.cos(lacet) * .1); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = false;
 }
-function cadrer(dt, t) { placerCamera(dt, t); grosPlan(dt); }
+/** Personne pas encore contrôlée vers laquelle le joueur s'avance : la caméra la garde en vue. cap : direction de la marche. */
+const VUE_APPROCHE = 16;
+function enVueDevant(cap) {
+  let mieux = Infinity, qui = null;
+  for (const h of gens) {
+    if (h.fait || h.statut) continue; const d = Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z), e = Math.abs(angle(versPersonne(h) - cap)); if (d > VUE_APPROCHE || d < .8 || e > (h === approche ? 1.6 : .75)) continue; // celle qu'on suit déjà est gardée plus longtemps
+    const note = d * (.3 + e * 2) * (h === approche ? .6 : 1); if (note < mieux) { mieux = note; qui = h; }
+  }
+  return qui;
+}
+const versPersonne = h => Math.atan2(joueur.p.x - h.x, joueur.p.z - h.z);
+let approche = null, biais = 0, pasImage = 1 / 60; // biais : écart entre la caméra et la direction de la marche
+/** Cap de caméra le plus proche de cap qui montre la personne sans qu'un gendarme la cache. */
+function capApproche(cap) {
+  const h = approche = enVueDevant(cap); if (!h) { biais = amorti(biais, 0, 2.4, pasImage); return cap; }
+  const e = angle(versPersonne(h) - cap), P = joueur.p, force = Math.min(1, (VUE_APPROCHE - Math.hypot(h.x - P.x, h.z - P.z)) / 4), max = Math.min(.36, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .6);
+  const o = { x: P.x, y: 1.8, z: P.z }, corps = [P, ...collegues.map(g => g.avant)], points = [...corps, h]; let mieux = Infinity, but = 0;
+  for (let i = -8; i <= 8; i++) {
+    const ecart = e - i / 8 * max, yaw = cap + ecart, A = axes(yaw, .1), c = ajuster(points, o, yaw, .1, BAS_JEU, cible ? 1.6 : .6), [X, , Z] = position(o, A, c), vx = h.x - X, vz = h.z - Z, D = Math.hypot(vx, vz);
+    let cout = Math.abs(ecart) + Math.abs(ecart - biais) * .8 + Math.max(0, c.d - 5) * .1;
+    for (const p of corps) { const f = ((p.x - X) * vx + (p.z - Z) * vz) / D, l = Math.abs((p.x - X) * vz - (p.z - Z) * vx) / D, large = .32 + .3 * f / D + .12; if (f > .3 && f < D - .3 && l < large) cout += 1 + (1 - l / large) * 1.5; }
+    if (cout < mieux) { mieux = cout; but = ecart; }
+  }
+  biais = amorti(biais, but * force, 2.4, pasImage); return cap + but * force;
+}
+function cadrer(dt, t) { pasImage = dt; placerCamera(dt, t); grosPlan(dt); }
 function placerCamera(dt, t) {
   mainsVue.visible = parLesYeux() && !!arme && etat !== 'menu';
   if (!parLesYeux() || etat === 'menu') { const c = champBase(); if (camera.fov !== c) { camera.fov = c; camera.updateProjectionMatrix(); } }
@@ -975,10 +1003,10 @@ function placerCamera(dt, t) {
   if (parLesYeux()) return yeux(dt);
   if (derriere !== null && !vueAuto && etat === 'jeu' && performance.now() - regardLibre > 1200) { // la caméra se remet derrière le gendarme
     const k = 1 - Math.exp(-2.4 * dt), max = ((stick.x || stick.y) && !demiTour ? .55 : 9) * dt; // à la manette, virage large plutôt qu'un cercle serré
-    lacet = angle(lacet + Math.max(-max, Math.min(max, angle(derriere - lacet) * k))); tangage += (.1 - tangage) * k;
-    if (Math.abs(angle(derriere - lacet)) < .01) derriere = null;
+    const but = capApproche(derriere); lacet = angle(lacet + Math.max(-max, Math.min(max, angle(but - lacet) * k))); tangage += (.1 - tangage) * k;
+    if (Math.abs(angle(but - lacet)) < .01) derriere = null;
   }
-  const qui = enCours ?? cible, P = joueur.p, o = { x: P.x, y: P.y * .7 + 1.8, z: P.z }, points = [P, ...collegues.map(g => g.avant)]; if (qui) points.push(qui);
+  const qui = enCours ?? cible, P = joueur.p, o = { x: P.x, y: P.y * .7 + 1.8, z: P.z }, points = [P, ...collegues.map(g => g.avant)]; if (qui) points.push(qui); else if (approche && !approche.fait && etat === 'jeu' && Math.abs(angle(versPersonne(approche) - lacet)) < .5) points.push(approche);
   if (vueAuto) {
     if (enCours) vueAuto.tangage = plongee(points, o, vueAuto.lacet); // la hauteur reste la même pendant que les collègues se placent
     const k = 1 - Math.exp(-3.5 * dt); lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
