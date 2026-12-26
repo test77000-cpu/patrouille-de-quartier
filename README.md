@@ -26,6 +26,7 @@ Puis ouvrir http://localhost:8000
 | Changer de vue (3e ou 1re personne) | V |
 | Armement (PA SIG PRO 2022, Taser, aucune arme) | F, puis 1 à 3 |
 | Tirer au Taser | T ou clic |
+| Sortir le Taser face au couteau | E |
 | Interpeller une personne au sol, puis la faire monter dans la voiture | E |
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |

@@ -99,3 +99,6 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
  #aide{top:130px;width:max-content;max-width:calc(100% - 20px)}
 }
 @media(prefers-reduced-motion:reduce){#carte,#erreur section{animation:none}}
+/* Une réplique est affichée pendant le jeu : les boutons passent au-dessus. */
+#hud:not(.controle):has(#dialogue:not([hidden])) :is(#action,#interpeller,#tirer){bottom:calc(7% + 104px)}
+@media (hover:none){#hud:not(.controle):has(#dialogue:not([hidden])) :is(#action,#interpeller,#tirer){bottom:285px}}

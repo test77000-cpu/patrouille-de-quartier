@@ -76,6 +76,11 @@ export function personnage(nom, ecart = .05) {
     }
     viser('thumb_01_' + c, 'thumb_02_' + c, s * -.45, -1, .5); viser('thumb_02_' + c, 'thumb_03_' + c, s * -.2, -1, .12); tourner('thumb_03_' + c, Q().setFromAxisAngle(V().set(1, 0, 0), .15));
   }
+  // Poing droit : les mêmes doigts, refermés autour d'un manche. serrer(0 à 1) passe de la main détendue au poing.
+  const phalanges = ['index', 'middle', 'ring', 'pinky', 'thumb'].flatMap(d => [1, 2, 3].map(i => `${d}_0${i}_r`)), ouvert = phalanges.map(n => b(n).quaternion.clone());
+  for (const d of ['index', 'middle', 'ring', 'pinky']) for (const [i, a] of [[1, .75], [2, .95], [3, .6]]) tourner(`${d}_0${i}_r`, Q().setFromAxisAngle(V().set(0, 0, 1), a));
+  viser('thumb_01_r', 'thumb_02_r', .75, -1, .45); viser('thumb_02_r', 'thumb_03_r', .9, -.8, -.35); tourner('thumb_03_r', Q().setFromAxisAngle(V().set(0, 1, 0), .5));
+  const ferme = phalanges.map(n => b(n).quaternion.clone()), serrer = k => phalanges.forEach((n, i) => b(n).quaternion.slerpQuaternions(ouvert[i], ferme[i], k)); serrer(0); racine.updateMatrixWorld(true);
   const bas = solPied - monde('foot_l').y, hanche = monde('thigh_l').y + bas;
   const L1 = monde('thigh_l').distanceTo(monde('calf_l')), L2 = monde('calf_l').distanceTo(monde('foot_l'));
   const HC = solPied, AV = Math.max(.08, monde('ball_l').z - monde('foot_l').z), AR = .055; // cheville : hauteur, distance à l'avant du pied et au talon
@@ -85,7 +90,7 @@ export function personnage(nom, ecart = .05) {
   }
   for (const [c, s] of [['l', 'G'], ['r', 'D']]) { const m = os['main' + s] = new THREE.Group(), o = b('hand_' + c); m.quaternion.copy(o.getWorldQuaternion(Q()).invert()); m.position.copy(o.worldToLocal(monde('middle_01_' + c))); o.add(m); }
   os.corps.position.y = .92;
-  g.userData = { os, phase: Math.random() * 6, hanche, jambe: L1 + L2, taille: monde('head').y + bas };
+  g.userData = { os, serrer, phase: Math.random() * 6, hanche, jambe: L1 + L2, taille: monde('head').y + bas };
   // Avant chaque image, les articulations du jeu sont recopiées sur le squelette.
   const maj = racine.updateMatrixWorld;
   racine.updateMatrixWorld = function (force) {

@@ -70,3 +70,36 @@ export function creerVehicule(scene) {
   v.portiere = (p, d) => portiere(v, p, d);
   return v;
 }
+
+/** Départ de la voiture contrôlée : marche arrière, demi-tour du côté libre, puis la route vers l'est. */
+export function creerDepart(voiture, VOITURE) {
+  const { m, o } = voiture, v = { x: VOITURE.x, z: VOITURE.z, cap: VOITURE.angle, vitesse: 0, etat: 'garee' }, ronds = [-1, 0, 1].map(() => ({ x: 1e4, z: 1e4, r: .95, h: 1.6 })), ESSIEU = 1.3, PAS = .1;
+  let poses = null, d = 0, arret = 0, bloquee = 0;
+  /** cote : +1 si l'arrière doit tourner vers l'est, -1 vers l'ouest (à l'opposé du joueur). */
+  v.partir = cote => {
+    const q = Math.PI / 2, r = cote > 0 ? 4.4 : 5.6, S = [ // sens, longueur, courbure, vitesse
+      [-1, 4, 0, 1.3], [-1, 5 * q, -cote / 5, 1.6], [1, r * q, cote / r, 2.2], [1, 0, 0, 4], [1, 4.5 * q, 1 / 4.5, 2.6], [1, 4, 0, 5], [1, 4, -.09, 7], [1, 4, .09, 8], [1, 75, 0, 11]];
+    let x = v.x - Math.sin(v.cap) * ESSIEU, z = v.z - Math.cos(v.cap) * ESSIEU, cap = v.cap; poses = [];
+    for (const s of S) {
+      if (s[1] === 0) s[1] = Math.max(0, 31.6 - z); // tout droit jusqu'à la route
+      const n = Math.max(1, Math.round(s[1] / PAS)), e = s[0] * s[1] / n; // pas ajusté : l'angle final est exact
+      for (let i = 0; i < n; i++) { cap += s[2] * e / 2; x += Math.sin(cap) * e; z += Math.cos(cap) * e; cap += s[2] * e / 2; poses.push({ x: x + Math.sin(cap) * ESSIEU, z: z + Math.cos(cap) * ESSIEU, cap, sens: s[0], max: s[3] }); }
+    }
+    for (let i = poses.length - 2; i >= 0; i--) { const a = poses[i], b = poses[i + 1], w = a.sens === b.sens ? b.max : .15; a.max = Math.min(a.max, Math.sqrt(w * w + 3.6 * PAS)); } // freine avant les virages et avant de repartir en marche avant
+    o.x0 = o.x1 = o.z0 = o.z1 = 1e4; obstacles.push(...ronds); d = 0; arret = 1.2; v.etat = 'roule';
+  };
+  v.disparaitre = () => { v.etat = 'partie'; v.vitesse = 0; v.x = v.z = 1e4; o.x0 = o.x1 = o.z0 = o.z1 = 1e4; ronds.forEach(c => c.x = c.z = 1e4); m.visible = false; };
+  const heurte = (c, p) => { const X = p.x - c.x, Z = p.z - c.z, s = Math.sin(c.cap), k = Math.cos(c.cap); return Math.abs(X * k - Z * s) < 1.2 && Math.abs(X * s + Z * k) < 2.6; };
+  /** gens : { x, z } devant lesquels la voiture attend. */
+  v.avancer = (dt, gens) => {
+    if (v.etat !== 'roule') return;
+    const i = Math.min(poses.length - 1, Math.floor(d / PAS)), c = poses[i], devant = [4, 10, 16, 16 + v.vitesse * 6].map(n => poses[Math.min(poses.length - 1, Math.floor(i + n))]);
+    const stop = gens.some(p => devant.some(q => heurte(q, p))); bloquee = stop ? bloquee + dt : 0; v.bloquee = bloquee;
+    arret = Math.max(0, arret - dt); const but = stop || arret ? 0 : c.max; v.vitesse += Math.max(-8 * dt, Math.min(1.8 * dt, but - v.vitesse));
+    const avant = c.sens; d += v.vitesse * dt; const n = Math.floor(d / PAS); if (n >= poses.length - 1) return v.disparaitre();
+    const a = poses[n], b = poses[n + 1], k = d / PAS - n; if (b.sens !== avant && !v.tourne) { v.tourne = true; v.vitesse = 0; arret = .7; }
+    v.x = a.x + (b.x - a.x) * k; v.z = a.z + (b.z - a.z) * k; v.cap = a.cap + (b.cap - a.cap) * k; m.position.x = v.x; m.position.z = v.z; m.rotation.y = v.cap;
+    ronds.forEach((q, j) => { q.x = v.x + Math.sin(v.cap) * (j - 1) * 1.35; q.z = v.z + Math.cos(v.cap) * (j - 1) * 1.35; });
+  };
+  return v;
+}

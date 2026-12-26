@@ -124,6 +124,16 @@ export function creerHabitant({ peau, cheveux, haut, bas, chaussures, coiffure, 
   return g;
 }
 
+/** Couteau de cuisine. Origine : milieu du manche ; lame vers +z, tranchant vers -y. */
+export function creerCouteau() {
+  const g = new THREE.Group(), lame = new THREE.Shape(); lame.moveTo(0, -.017); lame.lineTo(.085, -.016); lame.quadraticCurveTo(.13, -.01, .15, .011); lame.lineTo(0, .013); lame.closePath();
+  const acier = new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: .2, metalness: .95 }), noir = new THREE.MeshStandardMaterial({ color: '#17191d', roughness: .55 });
+  const l = piece(g, new THREE.ExtrudeGeometry(lame, { depth: .0008, bevelSize: .0016, bevelThickness: .0008, bevelSegments: 2, steps: 1 }), acier, -.0004, 0, .06); l.rotation.y = -Math.PI / 2;
+  piece(g, ronde(.019, .027, .115, .008), noir, 0, 0, 0); piece(g, ronde(.021, .032, .012, .004), acier, 0, 0, .06);
+  for (const z of [-.035, 0, .035]) { const c = piece(g, cyl(.0035, .0035, .0205, 10), acier, 0, 0, z); c.rotation.z = Math.PI / 2; }
+  return g;
+}
+
 /** Équipement tenu en main : 'pistolet', 'taser', 'menottes' ou 'mains' (mains gantées de la vue à la première personne). */
 export function creerEquipement(nom) {
   if (B.pret) return B.copie(nom);
