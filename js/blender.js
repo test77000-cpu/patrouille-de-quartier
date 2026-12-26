@@ -68,7 +68,13 @@ export function personnage(nom, ecart = .05) {
     tourner('foot_' + c, Q().setFromAxisAngle(V().set(0, 1, 0), s * .06).multiply(avant.multiply(b('foot_' + c).getWorldQuaternion(Q()).invert())));
     const axe = monde('index_01_' + c).sub(monde('pinky_01_' + c)).normalize(), dir = monde('middle_02_' + c).sub(monde('middle_01_' + c));
     if (V().crossVectors(axe, dir).x * s > 0) axe.negate();
-    for (const [d, a] of [['index', .26], ['middle', .34], ['ring', .4], ['pinky', .44]]) for (const i of [1, 2, 3]) tourner(`${d}_0${i}_${c}`, Q().setFromAxisAngle(axe, a));
+    // Main détendue : doigts serrés les uns contre les autres et un peu repliés, pouce le long de l'index.
+    const tient = V().copy(dir).normalize();
+    for (const [d, a, e] of [['index', .2, .1], ['middle', .28, 0], ['ring', .34, -.06], ['pinky', .4, -.14]]) {
+      viser(`${d}_01_${c}`, `${d}_02_${c}`, tient.x, tient.y, tient.z + e * .5);
+      for (const i of [1, 2, 3]) tourner(`${d}_0${i}_${c}`, Q().setFromAxisAngle(axe, i === 2 ? a * 1.5 : a));
+    }
+    viser('thumb_01_' + c, 'thumb_02_' + c, s * -.45, -1, .5); viser('thumb_02_' + c, 'thumb_03_' + c, s * -.2, -1, .12); tourner('thumb_03_' + c, Q().setFromAxisAngle(V().set(1, 0, 0), .15));
   }
   const bas = solPied - monde('foot_l').y, hanche = monde('thigh_l').y + bas;
   const L1 = monde('thigh_l').distanceTo(monde('calf_l')), L2 = monde('calf_l').distanceTo(monde('foot_l'));

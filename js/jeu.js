@@ -6,7 +6,7 @@ import { creerVehicule } from './vehicule.js';
 import { creerMonde, creerVoitureControlee, VOITURE, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
 
 const $ = id => document.getElementById(id);
-const MARCHE = 2.2, PAS_COLLEGUE = 2.4, RATTRAPAGE = 3, PORTEE = 6; // mètres par seconde (personne ne court) ; PORTEE : distance où le contrôle est proposé
+const MARCHE = 1.7, PAS_COLLEGUE = 1.9, RATTRAPAGE = 2.5, PORTEE = 6; // mètres par seconde (personne ne court) ; PORTEE : distance où le contrôle est proposé
 const FACE = 1.9; // distance entre le joueur et la personne pendant le contrôle
 const ECART = 1.45, AVANCE = 2.7;              // position des collègues : côté, avance
 // Dispositif de contrôle : les collègues se postent derrière la personne, à ANGLE de l'axe joueur -> personne.
@@ -95,17 +95,17 @@ const cycle = (nom, p) => { const c = CYCLE[nom]; let v = c[0]; for (let k = 1; 
 /** Marche issue d'une capture de mouvement. La cadence suit la vitesse et la longueur du pas : les pieds ne glissent pas. */
 function animer(m, v, dt, t, enLair = false) {
   const u = m.userData, o = u.os; u.enLair = enLair; u.style ??= .92 + (m.id * 37 % 17) / 100; // chacun a sa façon de balancer les bras
-  const n = u.marche = amorti(u.marche ?? 0, enLair ? 0 : Math.min(1, v / .8), 9, dt), a = u.pas = amorti(u.pas ?? .8, Math.min(1.12, .6 + .22 * v), 5, dt);
+  const n = u.marche = amorti(u.marche ?? 0, enLair ? 0 : Math.min(1, v / .8), 9, dt), a = u.pas = amorti(u.pas ?? .8, Math.min(1.28, .85 + .2 * v), 5, dt);
   u.phase += dt * 2 * Math.PI * v / (FOULEE * (u.jambe ?? .82) * a); const p = u.phase, k = n * a, souffle = Math.sin(t * 1.8 + m.id);
-  const by = cycle('bassinY', p) * k, bz = cycle('bassinZ', p) * k * .8, ty = cycle('busteY', p) * k * 1.2, tz = cycle('busteZ', p) * k;
+  const by = cycle('bassinY', p) * k, bz = cycle('bassinZ', p) * k * .4, ty = cycle('busteY', p) * k * .8, tz = cycle('busteZ', p) * k * .4;
   o.bassin?.rotation.set(0, by, bz);
-  o.corps.rotation.set((cycle('busteX', p) + .07) * k + souffle * .006, ty - by, tz - bz); o.tete.rotation.z = -tz * .7;
+  o.corps.rotation.set((cycle('busteX', p) + .05) * k + souffle * .006, ty - by, tz - bz); o.tete.rotation.z = -tz * .7;
   o.corps.position.y = .92 + (u.jambe ? 0 : Math.abs(Math.cos(p)) * .035 * n) + souffle * .004;
   for (const [c, s, q] of [['G', 1, p], ['D', -1, p + Math.PI]]) {
     const j = o['jambe' + c].rotation, cuisse = cycle('cuisse', q), tibia = cycle('tibia', q), bras = cycle('bras', q), avant = cycle('avant', q), w = k * u.style;
-    j.set(enLair ? (s > 0 ? -.7 : .25) : cuisse * k, -by, s * cycle('ecart', q) * k - bz); o['genou' + c].rotation.x = enLair ? (s > 0 ? 1 : .7) : Math.max(0, tibia - cuisse) * k;
+    j.set(enLair ? (s > 0 ? -.7 : .25) : cuisse * k, -by, -s * .085 * n - bz) /* les pieds se posent presque sur la même ligne */; o['genou' + c].rotation.x = enLair ? (s > 0 ? 1 : .7) : Math.max(0, tibia - cuisse) * k;
     u['cheville' + c] = (Math.min(1.15, cycle('pied', q)) - tibia) * a;
-    o['bras' + c].rotation.x = bras * w; o['bras' + c].rotation.z = s * .1; o['coude' + c].rotation.x = -.18 + (Math.min(0, avant - bras) + .1) * w;
+    o['bras' + c].rotation.x = (bras - .04) * w * .62; o['bras' + c].rotation.z = s * .02; o['coude' + c].rotation.x = -.02 + (Math.min(0, avant - bras) + .3) * w * .7;
   }
 }
 
@@ -283,7 +283,7 @@ async function remettre(h, type) {
 /* ---------- Déroulé d'un contrôle ---------- */
 let marcheAuto = null;
 /** Le joueur marche jusqu'à sa place le long de la voiture, puis se tourne à 60 degrés vers l'occupant. */
-const allerEnPlace = h => suite(new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 9000); marcheAuto = { ...(h.siege ? placeJoueur(h.siege) : devant(h)), fin }; }));
+const allerEnPlace = h => suite(new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 10000); marcheAuto = { ...(h.siege ? placeJoueur(h.siege) : devant(h)), fin }; }));
 /** À pied : le joueur s'approche à FACE mètres de la personne, en ligne droite s'il le peut. */
 function devant(h) {
   const a = Math.atan2(joueur.p.x - h.x, joueur.p.z - h.z);
@@ -617,7 +617,7 @@ addEventListener('resize', () => { if (plan) dessinerPlan(); });
 /* ---------- Boucle ---------- */
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 let formation = 0; // direction de l'escorte, suit le corps du joueur
-const TOURNE = .95; // vitesse maximale de rotation de l'escorte (rad/s), pour que les collègues marchent
+const TOURNE = .8; // vitesse maximale de rotation de l'escorte (rad/s), pour que les collègues marchent
 /* Direction de référence des touches. La caméra revient derrière le gendarme pendant qu'il marche : si les touches suivaient
    la caméra en continu, « à droite » le ferait tourner en rond. La référence est donc fixée quand on change de touche. */
 let refCap = 0, refTouche = '', demiTour = false;

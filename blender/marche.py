@@ -41,11 +41,20 @@ z=P['LeftFoot'][:,2]-P['Hips'][:,2];pics=[k for k in range(12,len(z)-12) if z[k]
 per=np.diff(pics);print('cycles',len(per),'durée',per.mean()*dt,'vitesse/jambe',np.linalg.norm(P['Hips'][-1]-P['Hips'][0])/(len(z)*dt)/leg,file=sys.stderr)
 M=64;x=np.arange(M)/M;C={k:np.mean([np.interp(a+x*(b-a),np.arange(len(v)),v) for a,b in zip(pics,pics[1:])],axis=0) for k,v in S.items()}
 moit=lambda v:np.roll(v,-M//2);R={}
-for k in('cuisse','tibia','pied','bras','avant'):R[k]=(C[k+'G']+moit(C[k+'D']))/2            # gauche et droite rendues identiques, à un demi-cycle
-R['ecart']=(C['cuisseZG']-moit(C['cuisseZD']))/2;R['ecart']-=R['ecart'].mean()
+for k in('bras','avant'):R[k]=(C[k+'G']+moit(C[k+'D']))/2            # gauche et droite rendues identiques, à un demi-cycle
+# Jambes : la capture fléchit trop les genoux (allure de cow-boy). On prend les angles usuels d'une marche normale, en degrés,
+# selon le pourcentage du cycle depuis la pose du talon : cuisse et pied par rapport à la verticale et au sol, flexion du genou.
+def courbe(T):
+    q=sorted(T.items());X=np.array([a for a,_ in q],float);Y=np.array([b for _,b in q],float);X=np.r_[X-100,X,X+100];Y=np.r_[Y,Y,Y]
+    m=np.zeros(len(X));m[1:-1]=(Y[2:]-Y[:-2])/(X[2:]-X[:-2]);t=x*100;i=np.searchsorted(X,t,side='right')-1;h=X[i+1]-X[i];w=(t-X[i])/h
+    return np.radians((2*w**3-3*w**2+1)*Y[i]+(w**3-2*w**2+w)*h*m[i]+(3*w**2-2*w**3)*Y[i+1]+(w**3-w**2)*h*m[i+1])
+R['cuisse']=-courbe({0:28,10:24,20:15,30:4,40:-7,50:-16,60:-9,70:8,80:23,90:29})
+genou=courbe({0:4,6:11,13:16,20:14,30:8,40:5,50:12,60:35,72:60,80:48,90:18,96:5});R['tibia']=R['cuisse']+genou
+R['pied']=courbe({0:-19,8:-2,14:0,33:0,42:5,50:18,57:40,64:60,72:50,80:24,90:-6,96:-18})
 for k in('bassinY','bassinZ','busteY','busteZ'):R[k]=(C[k]-moit(C[k]))/2
 R['busteX']=(C['busteX']+moit(C['busteX']))/2
-foulee=np.mean([np.linalg.norm(P['Hips'][b]-P['Hips'][a]) for a,b in zip(pics,pics[1:])])/leg
+# Longueur du cycle : déplacement du pied d'appui par rapport à la hanche, pour qu'il ne glisse pas.
+av=.5*np.sin(-R['cuisse'])+.5*np.sin(-R['tibia'])+.09*np.sin(np.maximum(0,R['pied']));foulee=(av[6]-av[30])*M/24
 print('// Cycle de marche humain (capture de mouvement CMU, mocap.cs.cmu.edu), produit par blender/marche.py. Ne pas modifier à la main.')
 print('// Pour chaque angle (radians, repère du corps) : moyenne, puis cosinus et sinus des harmoniques. Phase 0 : le talon gauche se pose.')
 print('export const FOULEE = %.3f; // longueur d\'un cycle, en longueurs de jambe'%foulee)
