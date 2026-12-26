@@ -4,7 +4,7 @@ import * as Blender from './blender.js';
 import { creerMonde, creerVoitureControlee, VOITURE, obstacles, libre, repousser, HABITANTS, PORTES, LIMITE } from './monde.js';
 
 const $ = id => document.getElementById(id);
-const MARCHE = 3.6, COURSE = 7.4, PORTEE = 3.6;
+const MARCHE = 3, PAS_COLLEGUE = 3.2, RATTRAPAGE = 4.4, PORTEE = 3.6; // mètres par seconde : personne ne court
 const ECART = 1.45, AVANCE = 2.7;              // position des collègues : côté, avance
 // Dispositif de contrôle : les collègues se postent derrière la personne, à ANGLE de l'axe joueur -> personne.
 const ANGLE = Math.PI / 3, RAYON = 1.7, AVANCEE = 2 /* mètres de plus vers l'extérieur pour celui de droite */, APPROCHE = 5, DEPART = 6.2;
@@ -88,19 +88,20 @@ function portrait(m) {
 }
 
 function animer(m, v, dt, t, enLair = false) {
-  const u = m.userData, o = u.os, n = Math.min(1, v / 2), c = Math.min(1, Math.max(0, (v - 4) / 3));
-  u.enLair = enLair; u.phase += dt * (v < .1 ? 0 : 4.6 + v * 1.05); u.n = amorti(u.n ?? 0, n, 12, dt);
-  const s = Math.sin(u.phase), a = u.n * (.5 + c * .4);
+  const u = m.userData, o = u.os, n = Math.min(1, v / 2); v = Math.min(v, 3.8); // toujours une allure de marche
+  u.enLair = enLair; u.phase += dt * (v < .1 ? 0 : 3.2 + v * 1.9); u.n = amorti(u.n ?? 0, n, 12, dt);
+  const s = Math.sin(u.phase), a = u.n * .52;
   o.jambeG.rotation.x = enLair ? -.7 : -s * a; o.jambeD.rotation.x = enLair ? .25 : s * a;
-  o.genouG.rotation.x = enLair ? 1 : u.n * Math.max(0, Math.cos(u.phase + 3.14)) * (.7 + c * .7); o.genouD.rotation.x = enLair ? .7 : u.n * Math.max(0, Math.cos(u.phase)) * (.7 + c * .7);
+  o.genouG.rotation.x = enLair ? 1 : u.n * Math.max(0, Math.cos(u.phase + 3.14)) * .7; o.genouD.rotation.x = enLair ? .7 : u.n * Math.max(0, Math.cos(u.phase)) * .7;
   o.brasG.rotation.x = s * a * .9; o.brasD.rotation.x = -s * a * .9; o.brasG.rotation.z = .1; o.brasD.rotation.z = -.1;
-  o.coudeG.rotation.x = o.coudeD.rotation.x = -.18 - u.n * .25 - c * .9;
-  o.corps.position.y = .92 + Math.abs(Math.cos(u.phase)) * .035 * u.n + Math.sin(t * 1.8 + m.id) * .004; o.corps.rotation.x = c * .14 + Math.sin(t * 1.8 + m.id) * .006; o.corps.rotation.y = -s * a * .14;
+  o.coudeG.rotation.x = o.coudeD.rotation.x = -.18 - u.n * .25;
+  o.corps.position.y = .92 + Math.abs(Math.cos(u.phase)) * .035 * u.n + Math.sin(t * 1.8 + m.id) * .004; o.corps.rotation.x = Math.sin(t * 1.8 + m.id) * .006; o.corps.rotation.y = -s * a * .14;
 }
 
 /* ---------- Entrées ---------- */
 // e.code désigne la position physique : KeyW/A/S/D = ZQSD sur un clavier AZERTY.
 let etat = 'menu', lacet = 0, tangage = .1;
+let premiere = false, derriere = null, regardLibre = 0; // vue à la première personne ; cap que la caméra doit rejoindre ; instant du dernier regard à la souris
 let vueAuto = null; // angle de caméra choisi au début d'un contrôle, abandonné si le joueur bouge la souris
 const touches = new Set(), stick = { x: 0, y: 0 };
 const jouable = () => etat !== 'menu';
@@ -112,13 +113,14 @@ addEventListener('keydown', e => {
   touches.add(e.code);
   const chiffre = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (chiffre) repondre?.(chiffre[1] - 1);
   if (e.code === 'KeyM') basculerSon();
+  if (e.code === 'KeyV') changerVue();
   if (e.code === 'KeyR' && etat === 'jeu' && dispositif) ouvrirPlacement(dispositif.groupe);
   if (e.code === 'KeyE') { e.preventDefault(); agir(); }
   if (e.code === 'Space') sauter();
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
 });
 addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
-const tourner = (dx, dy, k) => { if (!jouable()) return; vueAuto = null; lacet = angle(lacet - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
+const tourner = (dx, dy, k) => { if (!jouable()) return; vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k)); };
 const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
 document.addEventListener('mousemove', e => { if (document.pointerLockElement) tourner(e.movementX, e.movementY, .0024); });
 document.addEventListener('pointerlockchange', () => $('aide').hidden = !!document.pointerLockElement || etat !== 'jeu');
@@ -166,6 +168,15 @@ function sonErreur() {
   });
 }
 function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
+/** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
+function changerVue(v = !premiere) {
+  premiere = v; derriere = null; if (!enCours) lacet = jouable() ? joueur.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = enCours ? choisirVue(enCours) : null;
+  $('vue-jeu').lastElementChild.textContent = premiere ? 'Vue 3e personne' : 'Vue 1re personne';
+  $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
+  try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
+}
+$('vue-jeu').onclick = () => { changerVue(); $('vue-jeu').blur(); };
+$('vue-1').onclick = () => changerVue(true); $('vue-3').onclick = () => changerVue(false);
 $('son').onclick = () => { basculerSon(); $('son').blur(); };
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (jouable()) ouvrirSon(); });
 
@@ -248,7 +259,7 @@ async function remettre(h, type) {
 /* ---------- Déroulé d'un contrôle ---------- */
 let marcheAuto = null;
 /** Le joueur marche jusqu'à sa place le long de la voiture, puis se tourne à 60 degrés vers l'occupant. */
-const allerEnPlace = h => new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 6000); marcheAuto = { ...placeJoueur(h.siege), fin }; });
+const allerEnPlace = h => new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 8000); marcheAuto = { ...placeJoueur(h.siege), fin }; });
 async function demander(h) {
   etat = 'dialogue'; enCours = h; dire(); vueAuto = choisirVue(h);
   if (h.siege) await allerEnPlace(h);
@@ -288,7 +299,7 @@ async function controlerPassager(h) {
 function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
 async function terminer(h, texte) {
   h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
-  if (vueAuto) vueAuto = { lacet, tangage: .1 }; // retour à la vue de marche
+  if (vueAuto) vueAuto = { lacet, tangage: premiere ? 0 : .1 }; // retour à la vue de marche
   etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
   if (etat !== 'jeu') return;
   if (tous) { dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
@@ -399,6 +410,19 @@ addEventListener('resize', () => { if (plan) dessinerPlan(); });
 /* ---------- Boucle ---------- */
 const V = new THREE.Vector3(), W = new THREE.Vector3();
 let formation = 0; // direction de l'escorte, suit le corps du joueur
+const TOURNE = 1.35; // vitesse maximale de rotation de l'escorte (rad/s), pour que les collègues marchent
+/* Direction de référence des touches. La caméra revient derrière le gendarme pendant qu'il marche : si les touches suivaient
+   la caméra en continu, « à droite » le ferait tourner en rond. La référence est donc fixée quand on change de touche. */
+let refCap = 0, refTouche = '', demiTour = false;
+function reference(x, y, n) {
+  if (n < .05) { refTouche = ''; demiTour = false; return refCap = lacet; }
+  if (premiere) return refCap = lacet;
+  if (stick.x || stick.y) { // manette : on dirige en continu, sauf pour un demi-tour
+    const a = Math.abs(Math.atan2(x, -y)), avant = demiTour; demiTour = a > (demiTour ? 1.9 : 2.4); if (!demiTour || !avant) refCap = lacet; return refCap;
+  }
+  const t = `${Math.sign(x)},${Math.sign(y)}`; if (t !== refTouche) { refTouche = t; refCap = lacet; }
+  return refCap;
+}
 /** Meilleure place libre devant le joueur : on réduit l'avance, puis l'écart. */
 function placeCollegue(cote, sx, cx) {
   for (const e of [1, .75, .5]) for (let av = AVANCE; av >= .3; av -= .3) {
@@ -466,19 +490,22 @@ function bouger(dt, t) {
   if (etat === 'jeu') {
     const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0;
     x = k('KeyD') - k('KeyA') + stick.x; y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y;
-    lacet = angle(lacet + (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt);
+    const f = (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt; if (f) { lacet = angle(lacet + f); refCap = angle(refCap + f); vueAuto = derriere = null; regardLibre = performance.now(); }
   }
   const auto = marcheAuto; let resteAuto = 0;
   const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
-  const court = touches.has('ShiftLeft') || touches.has('ShiftRight') || (tactile && n > .95), v = court ? COURSE : MARCHE;
-  const s = Math.sin(lacet), c = Math.cos(lacet), P = joueur.p, ax = P.x, az = P.z;
-  P.x += (c * x + s * y) * v * dt; P.z += (-s * x + c * y) * v * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, 3.2, dt); repousser(P, .45, 1.15);
+  const retard = Math.abs(angle(joueur.cap - formation)), v = MARCHE * (retard > .8 ? .55 : 1); // laisse les collègues repasser devant sans courir
+  const repere = reference(x, y, n), s = Math.sin(repere), c = Math.cos(repere), P = joueur.p, ax = P.x, az = P.z;
+  P.x += (c * x + s * y) * v * dt; P.z += (-s * x + c * y) * v * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, MARCHE, dt); repousser(P, .45, 1.15);
   joueur.vitesse = amorti(joueur.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
   joueur.vy -= 15 * dt; P.y += joueur.vy * dt; if (P.y <= 0) { P.y = 0; joueur.vy = 0; }
   joueur.m.position.set(P.x, P.y + .05, P.z); 
   // Le corps regarde dans le sens de la marche ; à l'arrêt près de quelqu'un, il se tourne vers lui.
   const qui = enCours ?? cible; let vise = joueur.cap;
-  if (n > .05) vise = Math.atan2(-(c * x + s * y), s * x - c * y); else if (auto && resteAuto > .35) vise = Math.atan2(ax - P.x, az - P.z);
+  if (n > .05) {
+    vise = premiere ? lacet : Math.atan2(-(c * x + s * y), s * x - c * y);
+    if (!premiere) derriere = vise; // la caméra revient derrière lui
+  } else if (auto && resteAuto > .35) vise = Math.atan2(ax - P.x, az - P.z);
   else if (qui) {
     vise = Math.atan2(P.x - qui.x, P.z - qui.z);
     if (qui.siege) { const p = placeJoueur(qui.siege); if (Math.hypot(P.x - p.x, P.z - p.z) < .9) vise = p.cap; } // arrivé à sa place : 60 degrés
@@ -487,7 +514,7 @@ function bouger(dt, t) {
   joueur.cap = angle(joueur.cap + angle(vise - joueur.cap) * (1 - Math.exp(-12 * dt))); joueur.m.rotation.y = joueur.cap + Math.PI;
   animer(joueur.m, joueur.vitesse, dt, t, P.y > .05);
 
-  formation = angle(formation + angle(joueur.cap - formation) * (1 - Math.exp(-5 * dt)));
+  formation = angle(formation + Math.max(-TOURNE * dt, Math.min(TOURNE * dt, angle(joueur.cap - formation) * (1 - Math.exp(-5 * dt)))));
   const sf = Math.sin(formation), cf = Math.cos(formation);
   const dist = h => Math.hypot(h.x - P.x, h.z - P.z);
   if (mode === 'difficile') suivreDispositif(dist);
@@ -508,7 +535,7 @@ function bouger(dt, t) {
     let cap = formation + Math.PI, regard = 0;
     if (dispositif) { // mode difficile : place choisie par le joueur
       g.mode = 'poste'; const p = g.but = dispositif.postes[g.cote];
-      if (marcherVers(g, p.x, p.z, 5.5, dt) > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az); else { cap = p.cap; regard = Math.sin(t * .7) * .2; }
+      if (marcherVers(g, p.x, p.z, PAS_COLLEGUE, dt) > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az); else { cap = p.cap; regard = Math.sin(t * .7) * .2; }
     } else if (controle) {
       g.mode = 'poste';
       const h = controle, d = dist(h) || 1, fx = (h.x - P.x) / d, fz = (h.z - P.z) / d; // axe joueur -> personne ; sa droite est (-fz, fx)
@@ -518,7 +545,7 @@ function bouger(dt, t) {
       const auto = h.siege && posteVoiture(guette); // [x, z, regard]
       const but = auto ? auto.slice(0, 2) : guette && porte ? posteDePorte(porte, h) : [h.x + vx * ray, h.z + vz * ray];
       g.but = { x: but[0], z: but[1] };
-      const reste = marcherVers(g, ...but, 5.5, dt);
+      const reste = marcherVers(g, ...but, PAS_COLLEGUE, dt);
       const dx = h.x - g.avant.x, dz = h.z - g.avant.z;
       if (reste > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
       else if (auto) { cap = auto[2]; regard = Math.sin(t * .7) * .2; }
@@ -529,20 +556,23 @@ function bouger(dt, t) {
       const [l, a] = placeCollegue(g.cote, sf, cf);
       if (g.mode === 'poste') g.mode = 'retour';
       if (g.mode === 'retour') {
-        if (marcherVers(g, ...monde(l, a), 10, dt) < .5) {
+        if (marcherVers(g, ...monde(l, a), RATTRAPAGE, dt) < .5) {
           g.mode = 'escorte'; const X = g.avant.x - P.x, Z = g.avant.z - P.z; g.lat = cf * X - sf * Z; g.av = -sf * X - cf * Z;
         } else cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
       } else {
         g.lat = amorti(g.lat, l, 6, dt); g.av = amorti(g.av, a, 6, dt);
         if (!libre(...monde(g.lat, g.av), .25)) { g.lat = amorti(g.lat, l, 30, dt); g.av = amorti(g.av, a, 30, dt); }
-        const [X, Z] = monde(g.lat, g.av); g.avant.set(X, 0, Z);
+        const [X, Z] = monde(g.lat, g.av), D = Math.hypot(X - g.avant.x, Z - g.avant.z), pas = RATTRAPAGE * dt;
+        if (D > 14 || etat === 'menu') g.avant.set(X, 0, Z); // mise en place au départ
+        else if (D > 1.5) { marcherVers(g, X, Z, RATTRAPAGE, dt); cap = Math.atan2(g.avant.x - ax, g.avant.z - az); }
+        else if (D > pas) { g.avant.x += (X - g.avant.x) / D * pas; g.avant.z += (Z - g.avant.z) / D * pas; } else g.avant.set(X, 0, Z);
       }
       if (g.vitesse < .5) regard = Math.sin(t * .6 + g.cote) * .35;
     }
     const d = Math.hypot(g.avant.x - ax, g.avant.z - az);
     g.vitesse = amorti(g.vitesse, d < 3 ? d / dt : 0, 10, dt);
     g.m.position.set(g.avant.x, .05, g.avant.z);
-    g.cap = (g.cap ?? cap) + angle(cap - (g.cap ?? cap)) * (1 - Math.exp(-(g.mode === 'escorte' ? 25 : 9) * dt)); g.m.rotation.y = g.cap;
+    g.cap = (g.cap ?? cap) + angle(cap - (g.cap ?? cap)) * (1 - Math.exp(-(g.mode === 'escorte' ? 12 : 9) * dt)); g.m.rotation.y = g.cap;
     animer(g.m, g.vitesse < .15 ? 0 : g.vitesse, dt, t);
     const T = g.m.userData.os.tete.rotation; T.y = amorti(T.y, regard, 6, dt);
   }
@@ -628,6 +658,7 @@ function plongee(points, o, yaw) {
 }
 /** Au début d'un contrôle, cherche le trois quarts arrière d'où l'on voit le mieux les trois gendarmes et la personne, sans que l'un cache l'autre. */
 function choisirVue(h) {
+  if (premiere) return { lacet, tangage };
   const place = h.siege ? placeJoueur(h.siege) : { x: joueur.p.x, z: joueur.p.z }, o = { x: place.x, y: 1.8, z: place.z };
   let autres = collegues.map(g => g.but ?? g.avant);
   if (h.siege && !dispositif) autres = [surVoiture(h.siege * LE_LONG, -(LE_LONG - .4) / Math.tan(ANGLE) - DERRIERE), surVoiture(0, PARE_CHOCS + DISTANCE_AVANT)].map(([x, z]) => ({ x, z }));
@@ -651,14 +682,33 @@ function choisirVue(h) {
   }
   return mieux;
 }
+/** Première personne : la caméra est à hauteur des yeux ; pendant un contrôle, elle se tourne vers la personne. */
+function yeux(dt) {
+  const P = joueur.p, k = 1 - Math.exp(-5 * dt);
+  if (vueAuto) {
+    if (enCours) { // visage de la personne dans le haut de l'image, au-dessus du dialogue
+      const dx = enCours.x - P.x, dz = enCours.z - P.z; vueAuto.lacet = Math.atan2(-dx, -dz); vueAuto.tangage = Math.atan2(1.68 - (enCours.siege ? 1.28 : 1.6), Math.hypot(dx, dz)) + .27;
+    }
+    lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
+    if (!enCours && Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
+  }
+  const pas = Math.sin(joueur.m.userData.phase * 2) * .018 * Math.min(1, joueur.vitesse / 2);
+  camera.position.set(P.x - Math.sin(lacet) * .1, P.y + 1.68 + pas, P.z - Math.cos(lacet) * .1); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = false;
+}
 function cadrer(dt, t) {
-  if (etat === 'menu') { // les trois gendarmes de face, à côté du panneau
+  if (etat === 'menu') { joueur.m.visible = true; // les trois gendarmes de face, à côté du panneau
     const L = innerWidth, H = innerHeight, etroit = L <= 700;
     camera.position.set(joueur.p.x + .5 + Math.sin(t * .25) * .4, 1.75, joueur.p.z - (etroit ? 8.5 : 6.6)); camera.lookAt(joueur.p.x, 1.35, joueur.p.z);
     if (etroit) camera.setViewOffset(L, H, 0, H * .27, L, H); else camera.setViewOffset(L, H, -Math.min(430, L * .44) / 2, 0, L, H);
     return;
   }
   if (camera.view?.enabled) camera.clearViewOffset();
+  if (premiere) return yeux(dt);
+  if (derriere !== null && !vueAuto && etat === 'jeu' && performance.now() - regardLibre > 1200) { // la caméra se remet derrière le gendarme
+    const k = 1 - Math.exp(-2.4 * dt), max = ((stick.x || stick.y) && !demiTour ? .55 : 9) * dt; // à la manette, virage large plutôt qu'un cercle serré
+    lacet = angle(lacet + Math.max(-max, Math.min(max, angle(derriere - lacet) * k))); tangage += (.1 - tangage) * k;
+    if (Math.abs(angle(derriere - lacet)) < .01) derriere = null;
+  }
   const qui = enCours ?? cible, P = joueur.p, o = { x: P.x, y: P.y * .7 + 1.8, z: P.z }, points = [P, ...collegues.map(g => g.avant)]; if (qui) points.push(qui);
   if (vueAuto) {
     if (enCours) vueAuto.tangage = plongee(points, o, vueAuto.lacet); // la hauteur reste la même pendant que les collègues se placent
@@ -701,11 +751,12 @@ function image(ms) {
 }
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: jouable(), mode, x: joueur.p.x, z: joueur.p.z, lacet, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: jouable(), mode, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
   if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => g.fait = !!d.faits?.[i]); majObjectifs(); commencer(d.mode); }
+  let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
   $('charge').hidden = true; $('facile').disabled = $('difficile').disabled = false; requestAnimationFrame(image);
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
