@@ -308,10 +308,12 @@ let guetteur = 1;    // côté du collègue tourné vers l'extérieur ou vers la
 const porteProche = h => PORTES.find(p => Math.hypot(p.x - h.x, p.z - h.z) < 6);
 let cotePlayer = 1; // côté de la voiture où se trouve le joueur : +1 conducteur, -1 passager
 const coteVoiture = () => Math.sign((joueur.p.x - VOITURE.x) * Math.cos(VOITURE.angle)) || 1;
-/** Autour de la voiture : l'un surveille les occupants depuis l'autre côté, l'autre guette l'extérieur, à l'arrière. */
-function posteVoiture(guette) {
-  if (guette) { const [x, z] = surVoiture(cotePlayer * 1.7, -3.7); return [x, z, VOITURE.angle + Math.PI + cotePlayer * -.5]; }
-  const [x, z] = surVoiture(-cotePlayer * 2.1, .5), [vx, vz] = surVoiture(-cotePlayer * .4, 0); return [x, z, Math.atan2(vx - x, vz - z)];
+/** Autour de la voiture : l'un se tient derrière le joueur, du même côté que lui ; l'autre à 10 m devant le pare-chocs, face à la voiture. */
+const DISTANCE_AVANT = 10, DERRIERE = 1.6, PARE_CHOCS = 2.15;
+function posteVoiture(avant) {
+  if (avant) { const [x, z] = surVoiture(0, PARE_CHOCS + DISTANCE_AVANT); return [x, z, VOITURE.angle + Math.PI]; }
+  const P = joueur.p, [dx, dz] = surVoiture(cotePlayer, 0), x = P.x + (dx - VOITURE.x) * DERRIERE, z = P.z + (dz - VOITURE.z) * DERRIERE;
+  const [vx, vz] = surVoiture(cotePlayer * .4, 0); return [x, z, Math.atan2(vx - x, vz - z)];
 }
 /** Poste face à la porte : entre elle et la personne, ou devant elle si le joueur occupe déjà la place. */
 function posteDePorte(p, h) {
@@ -345,7 +347,7 @@ function bouger(dt, t) {
   if (controle && dist(controle) > DEPART && etat === 'jeu') controle = null;
   if (!controle) {
     controle = gens.filter(h => dist(h) < APPROCHE).sort((a, b) => dist(a) - dist(b))[0] ?? null;
-    if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = cotePlayer; }
+    if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = -cotePlayer; } // celui qui est déjà du côté du capot part à l'avant
   }
   if (controle?.siege && Math.abs(P.x - VOITURE.x) > .9) cotePlayer = coteVoiture();
   const porte = controle && porteProche(controle);
@@ -368,7 +370,7 @@ function bouger(dt, t) {
       const reste = marcherVers(g, ...but, 5.5, dt);
       const dx = h.x - g.avant.x, dz = h.z - g.avant.z;
       if (reste > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
-      else if (auto) { cap = auto[2]; if (guette) regard = Math.sin(t * .7) * .5; }
+      else if (auto) { cap = auto[2]; regard = Math.sin(t * .7) * .2; }
       else if (!guette) cap = Math.atan2(dx, dz);                                // surveille la personne
       else if (porte) { cap = Math.atan2(porte.x - g.avant.x, porte.z - g.avant.z); regard = Math.sin(t * .7) * .2; } // surveille la porte
       else { cap = Math.atan2(-dx, -dz); regard = Math.sin(t * .7) * .55; }       // surveille les alentours
