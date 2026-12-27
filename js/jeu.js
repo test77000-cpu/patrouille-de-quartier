@@ -79,7 +79,7 @@ const gens = HABITANTS.map(h => {
     if (hanche) { m.userData.assis = true; m.position.set(h.siege * .4, .63 - hanche, -.1); } else { m.position.set(h.siege * .4, -.3, 0); o.jambeG.visible = o.jambeD.visible = false; }
   } else { m.position.set(h.x, .05, h.z); m.rotation.y = h.angle; scene.add(m); h.o = { x: h.x, z: h.z, r: .35, h: 0 }; obstacles.push(h.o); }
   const repere = document.createElement('div'); repere.append(document.createElement('span')); $('reperes').append(repere);
-  const li = document.createElement('li'); li.textContent = h.lieu; $('liste').append(li);
+  const li = document.createElement('li'); li.textContent = h.lieu;
   return { role: 'Habitant', ...h, m, repere, li, fait: false, geste: 0, photo };
 });
 /** La photo de la carte est une vraie photo du modèle 3D : elle suivra les modèles Blender. */
@@ -358,7 +358,8 @@ const FONDU = .35, GROS_PLAN = 2;
 /** Au lieu de sa carte, la personne sort un couteau : deux secondes de gros plan sur sa main, puis retour au chef de patrouille. */
 async function sortirCouteau(h) {
   dire(h.role, "Ma carte d'identité ? Attendez, je la sors."); h.poche = 1; await pause(1.3);
-  h.lame ??= creerCouteau(); const c = h.lame; h.m.userData.os.mainD.add(c); c.position.set(.026, -.03, .012); c.rotation.set(.45, 0, 0); c.visible = true; // à travers le poing, lame du côté du pouce
+  h.lame ??= creerCouteau(); const c = h.lame, u = h.m.userData; c.visible = true;
+  if (u.tenir) u.tenir(c); else { u.os.mainD.add(c); c.position.set(0, -.04, .02); c.rotation.set(.45, 0, 0); } // manche serré dans le poing, lame du côté du pouce
   h.menace = true; h.poche = 0; zoom = { h, t: 0 }; dire(); bruit(.18, 5200, .35, .1); bruit(.1, 3400, .5, .16);
   await pause(FONDU + GROS_PLAN); quitterVueGenerale(0); etat = 'jeu'; enCours = null; dire('Gendarme', 'Couteau ! Lâchez ça !'); await pause(3.2); if (etat === 'jeu') dire();
 }
@@ -1018,10 +1019,21 @@ function placerCamera(dt, t) {
   camera.position.set(...position(o, A, cadre, recul)); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = recul * cadre.d > .9;
 }
 const repereVoiture = document.createElement('div'); repereVoiture.className = 'bleu'; repereVoiture.append(document.createElement('span')); repereVoiture.hidden = true; $('reperes').append(repereVoiture);
+const parOrdre = [...gens].sort((a, b) => a.ordre - b.ordre), prochain = () => parOrdre.find(h => !h.fait); $('liste').append(...parOrdre.map(h => h.li));
+let tourFleche = 0;
+/** Flèche vers le prochain contrôle, ou vers la voiture de gendarmerie quand un collègue tient quelqu'un. */
+function flecher() {
+  const h = prochain(), tenu = collegues.some(g => g.tient) && patrouille.etat !== 'garee', P = joueur.p; let but = h, nom = h?.lieu;
+  if (tenu) { const [x, z] = patrouille.portiere(P); but = { x, z }; nom = 'Voiture de gendarmerie'; } else if (h?.siege) { const p = placeJoueur(h.siege); but = { x: p.x, z: p.z }; }
+  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? !!aEmbarquer() : cible === h || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); // rien ne distrait d'une menace en cours if ($('fleche').hidden) return;
+  tourFleche += angle(lacet - Math.atan2(P.x - but.x, P.z - but.z) - tourFleche); // 0 = tout droit, positif = à droite
+  $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
+}
 function afficher() {
+  flecher(); const suivant = prochain();
   for (const h of gens) {
     V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
-    r.hidden = h.fait || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege || gens.some(g => g !== h && g.siege && h.siege && !g.fait && g.siege > h.siege);
+    r.hidden = h !== suivant || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
     if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
   }
   { const r = repereVoiture; r.hidden = etat !== 'jeu' || !collegues.some(g => g.tient) || !!aEmbarquer(); if (!r.hidden) { V.set(patrouille.x, 2.2, patrouille.z).project(camera); r.hidden = V.z > 1 || Math.abs(V.x) > 1; }
@@ -1032,7 +1044,7 @@ function afficher() {
   for (const o of obstacles) if (o.mur) { x.fillStyle = '#0f1d45'; x.fillRect(X(o.x0), Z(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
   const point = (a, b, r, c) => { x.beginPath(); x.arc(X(a), Z(b), r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke(); };
   { x.save(); x.translate(X(depart.x), Z(depart.z)); x.rotate(-depart.cap); x.fillStyle = '#4a8f6a'; x.fillRect(-.95 * k, -2.4 * k, 1.9 * k, 4.8 * k); x.restore(); }
-  for (const h of gens) if (!emmene(h) || h.statut === 'part') point(h.x, h.z, 10, h.fait ? '#5b9fce' : '#e3323f');
+  for (const h of [...gens].sort((a, b) => (a === suivant) - (b === suivant))) if (!emmene(h) || h.statut === 'part') point(h.x, h.z, h === suivant ? 13 : 8, h.fait ? '#5b9fce' : h === suivant ? '#e3323f' : '#f0a3a8');
   { const P = patrouille; x.save(); x.translate(X(P.x), Z(P.z)); x.rotate(-P.cap); x.fillStyle = '#1c3c86'; x.fillRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.lineWidth = 2; x.strokeStyle = '#fff'; x.strokeRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.restore(); }
   for (const g of collegues) point(g.avant.x, g.avant.z, 5, '#2f6fd6');
   x.save(); x.translate(X(joueur.p.x), Z(joueur.p.z)); x.rotate(-joueur.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();

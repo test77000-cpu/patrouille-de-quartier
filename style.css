@@ -23,7 +23,7 @@ kbd{font:700 16px/1 var(--t);background:#fff;color:var(--nuit);border-radius:5px
 #objectifs li::before{content:"";position:absolute;left:0;top:3px;width:14px;height:14px;border:2px solid #fff;border-radius:4px}
 #objectifs li.fait{color:var(--ciel)}#objectifs li.fait::before{background:var(--ciel);border-color:var(--ciel)}
 #plan{position:fixed;top:16px;right:16px;width:170px;height:170px;border-radius:10px;border:3px solid var(--nuit);pointer-events:none}
-#aide{position:fixed;left:50%;top:18px;translate:-50% 0;background:#0f1d45e6;border-radius:8px;padding:7px 14px;font-size:15px;pointer-events:none;text-align:center}
+#aide{position:fixed;left:50%;bottom:6px;translate:-50% 0;background:#0f1d45e6;border-radius:8px;padding:7px 14px;font-size:15px;pointer-events:none;text-align:center}
 #reperes div{position:fixed;left:0;top:0;pointer-events:none;font:700 17px/1 var(--t);text-align:center}
 #reperes span{display:block;background:var(--rouge);border-radius:6px;padding:5px 9px}
 #reperes div::after{content:"";display:block;width:0;margin:auto;border:7px solid transparent;border-top-color:var(--rouge)}
@@ -96,9 +96,16 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
  #menu h1{font-size:38px}
  #plan{width:108px;height:108px;top:10px;right:10px}#son{right:10px;top:126px}#vue-jeu{right:10px;top:178px}#armement{right:10px;top:230px}#armes{right:10px;top:282px}#hud.controle #tirer{left:10px;translate:none}#placement h2{font-size:27px}#p-carte{width:min(100%,calc(100vh - 270px))}
  #objectifs{top:10px;left:10px;max-width:calc(100% - 138px);padding:9px 12px}#objectifs li{font-size:15px}
- #aide{top:130px;width:max-content;max-width:calc(100% - 20px)}
+ #aide{width:max-content;max-width:calc(100% - 20px)}
 }
 @media(prefers-reduced-motion:reduce){#carte,#erreur section{animation:none}}
 /* Une réplique est affichée pendant le jeu : les boutons passent au-dessus. */
 #hud:not(.controle):has(#dialogue:not([hidden])) :is(#action,#interpeller,#tirer){bottom:calc(7% + 104px)}
 @media (hover:none){#hud:not(.controle):has(#dialogue:not([hidden])) :is(#action,#interpeller,#tirer){bottom:285px}}
+/* Flèche creuse vers le prochain contrôle, couchée comme si elle était posée au sol. */
+#fleche{position:fixed;left:50%;top:14px;translate:-50% 0;text-align:center;pointer-events:none;perspective:420px}
+#fleche>div{transform:rotateX(38deg)}#fleche svg{display:block;width:118px;height:142px;margin:auto;overflow:visible}
+#fleche path{fill:none;stroke:#fff;stroke-width:9;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 0 1.5px #0f1d45) drop-shadow(0 0 1.5px #0f1d45) drop-shadow(0 2px 5px #0f1d45aa)}
+#fleche p{margin-top:-4px;font:700 20px/1.2 var(--t);color:#fff;background:var(--nuit);border-radius:8px;padding:5px 12px;white-space:nowrap;display:inline-block}
+@media(max-width:700px){#fleche{top:168px;left:16px;translate:none}#fleche svg{width:92px;height:110px}#fleche p{font-size:17px}}
+@media(max-height:480px){#fleche{top:4px}#fleche svg{width:70px;height:84px}#fleche p{font-size:15px;padding:3px 9px}}

@@ -13,18 +13,19 @@ export const PORTES = [{ x: -27.4, z: 0, nx: 1, nz: 0 }, { x: 4, z: -30.4, nx: 0
 /** La voiture au moteur allumé, en haut à droite de la place. Elle regarde vers le nord : la patrouille arrive par l'arrière gauche. */
 export const VOITURE = { x: 21.4, z: -10, angle: Math.PI };
 
-/** siege : +1 = conducteur, -1 = passager (personne assise dans la voiture). */
+/** ordre : ordre conseillé des contrôles (liste et flèche).
+ * siege : +1 = conducteur, -1 = passager (personne assise dans la voiture). */
 export const HABITANTS = [
-  { id: 'immeuble', couteau: true, lieu: 'Au pied du bâtiment A', x: -25.4, z: 3.6, angle: Math.PI / 2,
+  { id: 'immeuble', ordre: 4, couteau: true, lieu: 'Devant le hall', x: -25.4, z: 3.6, angle: Math.PI / 2,
     look: { modele: 'immeuble', peau: '#c98f68', cheveux: '#211a18', haut: '#d9653b', bas: '#39424f', chaussures: '#f2f2f2', detail: '#f7ead9', coiffure: 'courts' },
     carte: { nom: 'MARCHAND', prenoms: 'Hugo, Nathan', sexe: 'M', nat: 'FRA', date: '14 03 1998', lieu: 'AMIENS', num: 'JEU000417', exp: '02 09 2031' } },
-  { id: 'place', sortie: 1 /* rentre chez elle, au bâtiment B */, lieu: 'Au milieu de la place', x: 0, z: -2, angle: 0,
+  { id: 'place', ordre: 1, sortie: 1 /* rentre chez elle, au bâtiment B */, lieu: 'Au milieu de la place', x: 0, z: -2, angle: 0,
     look: { modele: 'place', peau: '#e9bb98', cheveux: '#6d3f25', haut: '#2f8f83', bas: '#26304f', chaussures: '#e3323f', detail: '#ffffff', coiffure: 'longs' },
     carte: { nom: 'PEREIRA', prenoms: 'Léa, Camille', sexe: 'F', nat: 'FRA', date: '27 11 2001', lieu: 'NANTES', num: 'JEU000982', exp: '18 05 2033' } },
-  { id: 'conducteur', role: 'Conducteur', lieu: 'Conducteur de la voiture', x: 21, z: -10, siege: 1,
+  { id: 'conducteur', ordre: 2, role: 'Conducteur', lieu: 'Conducteur de la voiture', x: 21, z: -10, siege: 1,
     look: { modele: 'conducteur', peau: '#efc6a6', cheveux: '#4a3324', haut: '#54606e', bas: '#26304f', chaussures: '#222222', detail: '#e8b93a', coiffure: 'courts' },
     carte: { nom: 'GARNIER', prenoms: 'Thomas, Yves', sexe: 'M', nat: 'FRA', date: '08 06 1987', lieu: 'ROUEN', num: 'JEU001533', exp: '21 01 2032' } },
-  { id: 'passager', role: 'Passager', lieu: 'Passager de la voiture', x: 21.8, z: -10, siege: -1,
+  { id: 'passager', ordre: 3, role: 'Passager', lieu: 'Passager de la voiture', x: 21.8, z: -10, siege: -1,
     look: { modele: 'passager', peau: '#a8734f', cheveux: '#1d1715', haut: '#e8b93a', bas: '#39424f', chaussures: '#f2f2f2', detail: '#5a3d12', coiffure: 'courts' },
     carte: { nom: 'LEFEVRE', prenoms: 'Samuel, Adam', sexe: 'M', nat: 'FRA', date: '30 10 1995', lieu: 'DIJON', num: 'JEU002071', exp: '12 04 2030' } },
 ];

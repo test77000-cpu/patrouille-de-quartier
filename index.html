@@ -20,6 +20,7 @@
   </section>
   <canvas id="plan" width="340" height="340" aria-label="Plan du quartier"></canvas>
   <div id="reperes"></div>
+  <div id="fleche" hidden><div><svg viewBox="0 0 100 120" aria-hidden="true"><path d="M50 9 91 57H67v53H33V57H9Z"/></svg></div><p></p></div>
   <p id="aide">Clique dans l'image pour diriger la caméra à la souris</p>
   <button id="action" hidden><kbd>E</kbd><span>Demander la carte d'identité</span></button>
   <div id="dialogue" role="status" hidden><strong></strong><p></p><div id="choix"></div></div>
@@ -67,8 +68,8 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.7</p>
-  <p>Deux habitants attendent, au pied du bâtiment A et au milieu de la place. En haut à droite de la place, une voiture a le moteur allumé. Contrôle tout le monde et choisis bien tes réponses.</p>
+  <p id="version">Version 2.8</p>
+  <p>Suis la flèche : contrôle d'abord la personne au milieu de la place, puis la voiture au moteur allumé, et enfin la personne devant le hall du bâtiment A. Choisis bien tes réponses.</p>
   <p id="charge">Chargement…</p>
   <div id="choix-vue" role="group" aria-label="Vue"><button id="vue-3" aria-pressed="true">Vue 3e personne</button><button id="vue-1" aria-pressed="false">Vue 1re personne</button></div>
   <button class="mode" id="facile" disabled><strong>Mode facile</strong><span>Les autres gendarmes se placent automatiquement.</span></button>
