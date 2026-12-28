@@ -210,7 +210,7 @@ function sonErreur() {
 function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
 /** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
 function changerVue(v = !premiere) {
-  premiere = v; derriere = null; if (!enCours) { lacet = jouable() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
+  premiere = v; derriere = null; refTouche = ''; if (!enCours) { lacet = jouable() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
   $('vue-jeu').lastElementChild.textContent = premiere ? 'Vue 3e personne' : 'Vue 1re personne';
   $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
   try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
@@ -582,8 +582,8 @@ function placeChef(h) {
   return { x: p.x, z: p.z, cap: angle(p.cap - Math.PI) };
 }
 /** Photographie le quartier du dessus. Tout ce qui dépasse 2,6 m est coupé, pour voir sous les arbres et les auvents. */
-function vueDuHaut(cx, cz) {
-  const c = new THREE.OrthographicCamera(-TAILLE / 2, TAILLE / 2, TAILLE / 2, -TAILLE / 2, .01, 10);
+function vueDuHaut(cx, cz, cote = TAILLE) {
+  const c = new THREE.OrthographicCamera(-cote / 2, cote / 2, cote / 2, -cote / 2, .01, 10);
   c.position.set(cx, 2.6, cz); c.up.set(0, 0, -1); c.lookAt(cx, 0, cz);
   const caches = [mainsVue, joueur.m, ...collegues.map(g => g.m)], vus = caches.map(o => o.visible); caches.forEach(o => o.visible = false);
   soleil.target.position.set(cx, 0, cz); soleil.position.set(cx + 34, 62, cz + 38);
@@ -594,16 +594,39 @@ function ouvrirPlacement(groupe) {
   const m = membres(groupe), cx = m.reduce((a, h) => a + h.x, 0) / m.length, cz = m.reduce((a, h) => a + h.z, 0) / m.length;
   etat = 'placement'; touches.clear(); stick.x = stick.y = 0; doigts.clear(); dire();
   const anciens = dispositif?.groupe === groupe ? dispositif.postes : {};
-  plan = { groupe, cx, cz, postes: Object.fromEntries(PIONS.map(k => [k, anciens[k] && { ...anciens[k] }])), actif: null /* gendarme sélectionné */, image: vueDuHaut(cx, cz), geste: null, verrou: !!document.pointerLockElement };
+  plan = { groupe, cx, cz, postes: Object.fromEntries(PIONS.map(k => [k, anciens[k] && { ...anciens[k] }])), actif: null /* gendarme sélectionné */, image: vueDuHaut(cx, cz), vue: { x: 0, y: 0, t: TAILLE } /* partie visible, en mètres */, zoom: null, geste: null, verrou: !!document.pointerLockElement };
   if (plan.verrou) document.exitPointerLock();
   $('replacer').hidden = true; $('placement').hidden = false; conseil(); dessinerPlan();
 }
 function conseil(refus) {
-  const geste = tactile ? 'Touche' : 'Clique sur', c = plan.actif, reste = PIONS.filter(k => !plan.postes[k]);
+  const geste = tactile ? 'Touche' : 'Clique sur',  c = plan.actif, pres = plan.zoom && !plan.zoom.fin, reste = PIONS.filter(k => !plan.postes[k]);
   $('p-aide').classList.toggle('non', !!refus);
-  $('p-aide').textContent = refus ?? (c ? `${geste} la carte à l'endroit où poser le ${NOMS[c][0].toLowerCase()}.`
+  $('p-aide').textContent = refus ?? (c && pres ? `${geste} l'endroit précis où poser le ${NOMS[c][0].toLowerCase()}.`
+    : c ? `${geste} la carte à l'endroit où poser le ${NOMS[c][0].toLowerCase()}.`
     : reste.length ? `${geste} le bouton ${reste.map(k => NOMS[k][2]).join(', ').replace(/, (?=\S$)/, ' ou ')} au-dessus de la carte pour sélectionner un gendarme.`
       : `${geste} un pion pour le déplacer. Tire son point blanc pour changer la direction de son regard.`);
+}
+/* Près de la personne, un premier clic agrandit la carte autour de l'endroit visé ; le second pose le gendarme, puis la carte revient à sa taille. */
+const PRES = 6, LOUPE = 8;
+function agrandir(x, z) {
+  const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], borne = v => Math.max(0, Math.min(TAILLE - LOUPE, v));
+  const X = borne((x + h.x) / 2 - plan.cx + TAILLE / 2 - LOUPE / 2), Y = borne((z + h.z) / 2 - plan.cz + TAILLE / 2 - LOUPE / 2); // l'endroit visé et la personne restent visibles
+  plan.zoom = { X, Y, x, z, image: vueDuHaut(plan.cx - TAILLE / 2 + X + LOUPE / 2, plan.cz - TAILLE / 2 + Y + LOUPE / 2, LOUPE) }; conseil(); glisserVue({ x: X, y: Y, t: LOUPE });
+}
+function reduire() { if (!plan.zoom) return; plan.zoom.fin = true; glisserVue({ x: 0, y: 0, t: TAILLE }); }
+function glisserVue(but) {
+  const de = { ...plan.vue }, debut = performance.now(), p = plan; clearTimeout(p.minuteur);
+  const pas = () => {
+    if (plan !== p) return; const k = Math.min(1, (performance.now() - debut) / 320), e = k * k * (3 - 2 * k); for (const n of ['x', 'y', 't']) p.vue[n] = de[n] + (but[n] - de[n]) * e;
+    if (k < 1) { cadrerPlan(); p.minuteur = setTimeout(pas, 16); } else { p.minuteur = null; if (p.zoom?.fin) p.zoom = null; dessinerPlan(); }
+  };
+  dessinerPlan(); pas();
+}
+const cadrerPlan = () => $('p-carte').setAttribute('viewBox', `${plan.vue.x} ${plan.vue.y} ${plan.vue.t} ${plan.vue.t}`);
+/** Silhouette du pion à poser, à sa taille réelle ; rouge si la place est prise. */
+function viser(x, z) {
+  const f = document.getElementById('p-vise'); if (!f || !plan.zoom || !plan.actif) return; const ok = placeLibre(x, z, plan.actif) && !tropLoin(x, z, plan.actif);
+  f.setAttribute('transform', `translate(${x - plan.cx + TAILLE / 2} ${z - plan.cz + TAILLE / 2})`); f.setAttribute('stroke', ok ? '#fff' : '#ff4d58');
 }
 const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
   && libre(x, z, .38) && !(cote !== CHEF && plan.groupe === 'voiture' && [1, -1].some(c => { const p = placeJoueur(c); return Math.hypot(x - p.x, z - p.z) < .8; })) && !PIONS.some(k => k !== cote && plan.postes[k] && Math.hypot(x - plan.postes[k].x, z - plan.postes[k].z) < (plan.groupe === 'voiture' ? .65 : .8));
@@ -616,9 +639,9 @@ function poser(cote, x, z, cap) {
 }
 const BOUTONS = [['p-chef', CHEF], ['p-gauche', -1], ['p-droite', 1]];
 function dessinerPlan() {
-  const X = x => x - plan.cx + TAILLE / 2, Z = z => z - plan.cz + TAILLE / 2, u = TAILLE / ($('p-carte').clientWidth || 400); // u = un pixel, en mètres
+  const X = x => x - plan.cx + TAILLE / 2, Z = z => z - plan.cz + TAILLE / 2, u = plan.vue.t / ($('p-carte').clientWidth || 400); cadrerPlan(); // u = un pixel, en mètres
   const texte = (x, y, t, px = 15) => `<text x="${x}" y="${y}" font-size="${px * u}" fill="#fff" stroke="#0f1d45" stroke-width="${4 * u}">${t}</text>`;
-  let h = `<image href="${plan.image}" width="${TAILLE}" height="${TAILLE}"/>`;
+  let h = `<image href="${plan.image}" width="${TAILLE}" height="${TAILLE}"/>`; if (plan.zoom) h += `<image href="${plan.zoom.image}" x="${plan.zoom.X}" y="${plan.zoom.Y}" width="${LOUPE}" height="${LOUPE}"/>`;
   for (const o of obstacles) if (o.mur) h += `<rect x="${X(o.x0)}" y="${Z(o.z0)}" width="${o.x1 - o.x0}" height="${o.z1 - o.z0}" fill="#0f1d45"/>`;
   for (const p of PORTES) if (Math.abs(p.x - plan.cx) < 13 && Math.abs(p.z - plan.cz) < 13) h += `<rect x="${X(p.x) - (p.nx ? .18 : 1.7)}" y="${Z(p.z) - (p.nx ? 1.7 : .18)}" width="${p.nx ? .36 : 3.4}" height="${p.nx ? 3.4 : .36}" fill="#f2c230"/>` + texte(X(p.x) - p.nx * 34 * u, Z(p.z) - p.nz * 14 * u + 5 * u, 'Porte');
   if (plan.groupe === 'voiture') { const [ax, az] = surVoiture(0, 2.3); h += texte(X(ax), Z(az) - 8 * u, 'Avant'); for (const c of [1, -1]) { const p = placeJoueur(c); h += `<circle cx="${X(p.x)}" cy="${Z(p.z)}" r=".45" fill="none" stroke="#fff" stroke-width="${2 * u}" stroke-dasharray="${4 * u}"/>`; } }
@@ -634,7 +657,7 @@ function dessinerPlan() {
   for (const c of PIONS) {
     const p = plan.postes[c]; if (!p) continue; const x = X(p.x), y = Z(p.z), dx = Math.sin(p.cap), dy = Math.cos(p.cap), L = bras(x, y, dx, dy);
     const F = Math.max(4, ...membres(plan.groupe).map(q => Math.hypot(q.x - p.x, q.z - p.z) + 1)); // le champ va plus loin que les personnes contrôlées
-    const cone = [-.45, .45].map(a => `${x + Math.sin(p.cap + a) * F} ${y + Math.cos(p.cap + a) * F}`), oriente = !plan.actif || plan.actif === c, choisi = plan.actif === c;
+    const cone = [-.45, .45].map(a => `${x + Math.sin(p.cap + a) * F} ${y + Math.cos(p.cap + a) * F}`), oriente = !plan.zoom && (!plan.actif || plan.actif === c), choisi = plan.actif === c;
     h += `<path d="M${x} ${y}L${cone[0]}A${F} ${F} 0 0 0 ${cone[1]}Z" fill="${NOMS[c][1]}" opacity=".3" pointer-events="none"/>
       ${oriente ? `<line x1="${x}" y1="${y}" x2="${x + dx * L}" y2="${y + dy * L}" stroke="#fff" stroke-width="${3 * u}"/>
       <circle class="poignee" data-tourne="${c}" cx="${x + dx * L}" cy="${y + dy * L}" r="${24 * u}" fill="#0000"/><circle cx="${x + dx * L}" cy="${y + dy * L}" r="${9 * u}" fill="#fff" stroke="${NOMS[c][1]}" stroke-width="${3 * u}" pointer-events="none"/>` : ''}
@@ -642,13 +665,14 @@ function dessinerPlan() {
       <g class="pion" data-pion="${c}"><circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="#0000"/><circle cx="${x}" cy="${y}" r="${R}" fill="${NOMS[c][1]}" stroke="#fff" stroke-width="${2 * u}"/><text x="${x}" y="${y + 5.5 * u}" font-size="${16 * u}" fill="#fff">${NOMS[c][2]}</text></g>`;
   }
   const e = 5; h += `<path d="M.8 ${TAILLE - .8}h${e}" stroke="#fff" stroke-width="${4 * u}"/>` + texte(.8 + e / 2, TAILLE - 1 - 5 * u, '5 m');
-  $('p-carte').innerHTML = h;
+  if (plan.zoom && plan.actif) h += `<g id="p-vise" fill="${NOMS[plan.actif][1]}" fill-opacity=".55" stroke="#fff" stroke-width="${3 * u}" pointer-events="none"><circle r="${R}"/><path d="M${-R * 1.5} 0H${R * 1.5}M0 ${-R * 1.5}V${R * 1.5}" stroke-width="${1.5 * u}"/></g>`;
+  $('p-carte').innerHTML = h; if (plan.zoom) viser(plan.zoom.x, plan.zoom.z);
   for (const [id, c] of BOUTONS) { $(id).setAttribute('aria-pressed', plan.actif === c); $(id).lastElementChild.textContent = NOMS[c][0] + (plan.postes[c] ? '' : '\u00a0: à\u00a0placer'); }
   $('p-valider').disabled = !PIONS.every(k => plan.postes[k]);
 }
-const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-carte').clientLeft, l = $('p-carte').clientWidth; return [plan.cx + ((e.clientX - r.left - b) / l - .5) * TAILLE, plan.cz + ((e.clientY - r.top - b) / l - .5) * TAILLE]; };
+const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-carte').clientLeft, l = $('p-carte').clientWidth; return [plan.cx - TAILLE / 2 + plan.vue.x + (e.clientX - r.left - b) / l * plan.vue.t, plan.cz - TAILLE / 2 + plan.vue.y + (e.clientY - r.top - b) / l * plan.vue.t]; };
 $('p-carte').addEventListener('pointerdown', e => {
-  if (!plan) return; e.preventDefault();
+  if (!plan) return; e.preventDefault(); if (plan.minuteur) return; // la carte est en train de s'agrandir ou de se réduire
   const [x, z] = surPlan(e), pion = e.target.closest?.('[data-pion]')?.dataset.pion, tourne = e.target.dataset?.tourne;
   // Un pion se sélectionne d'un clic, puis se pose d'un second clic : il ne se fait pas glisser. Seul le point blanc se tire.
   if (tourne) plan.geste = { cote: +tourne };
@@ -656,6 +680,7 @@ $('p-carte').addEventListener('pointerdown', e => {
   try { $('p-carte').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
 });
 $('p-carte').addEventListener('pointermove', e => {
+  if (plan?.zoom && !plan.minuteur) { [plan.zoom.x, plan.zoom.z] = surPlan(e); viser(plan.zoom.x, plan.zoom.z); }
   const c = plan?.geste?.cote; if (!c) return; const [x, z] = surPlan(e), p = plan.postes[c];
   if (Math.hypot(x - p.x, z - p.z) > .3) { p.cap = Math.atan2(x - p.x, z - p.z); p.tourne = true; dessinerPlan(); }
 });
@@ -663,11 +688,13 @@ $('p-carte').addEventListener('pointercancel', () => { if (plan) plan.geste = nu
 $('p-carte').addEventListener('pointerup', e => {
   const g = plan?.geste; if (!g) return; plan.geste = null;
   if (g.cote || Math.hypot(e.clientX - g.X, e.clientY - g.Y) > 24) return; // orientation, ou doigt qui a glissé
+  if (plan.zoom && plan.actif) { if (poser(plan.actif, g.x, g.z)) { plan.actif = null; conseil(); reduire(); } return; }
   if (g.pion) selectionner(plan.actif === g.pion ? null : g.pion);
   else if (!plan.actif) conseil();
+  else if (Math.min(...membres(plan.groupe).map(h => Math.hypot(h.x - g.x, h.z - g.z))) < PRES) agrandir(g.x, g.z);
   else if (poser(plan.actif, g.x, g.z)) selectionner(null);
 });
-function selectionner(c) { plan.actif = c; conseil(); dessinerPlan(); }
+function selectionner(c) { plan.actif = c; if (plan.zoom) reduire(); conseil(); dessinerPlan(); }
 for (const [id, c] of BOUTONS) $(id).onclick = () => selectionner(c);
 /** Au clavier : flèches pour déplacer, Maj + flèches pour tourner, E pour valider. */
 function clavierPlacement(e) {
@@ -694,10 +721,11 @@ let formation = 0; // direction de l'escorte, suit le corps du joueur
 const TOURNE = .8; // vitesse maximale de rotation de l'escorte (rad/s), pour que les collègues marchent
 /* Direction de référence des touches. La caméra revient derrière le gendarme pendant qu'il marche : si les touches suivaient
    la caméra en continu, « à droite » le ferait tourner en rond. La référence est donc fixée quand on change de touche. */
+let capVoulu = null; // à la première personne, direction demandée par le joueur ; null à l'arrêt
 let refCap = 0, refTouche = '', demiTour = false;
 function reference(x, y, n) {
   if (n < .05) { refTouche = ''; demiTour = false; return refCap = lacet; }
-  if (premiere) return refCap = lacet;
+  if ((stick.x || stick.y) && premiere) { if (refTouche !== 'manette') { refTouche = 'manette'; refCap = lacet; } return refCap; } // direction donnée par rapport au regard du départ
   if (stick.x || stick.y) { // manette : on dirige en continu, sauf pour un demi-tour
     const a = Math.abs(Math.atan2(x, -y)), avant = demiTour; demiTour = a > (demiTour ? 1.9 : 2.4); if (!demiTour || !avant) refCap = angle(lacet - biais); return refCap; // le décalage de la caméra ne dévie pas la marche
   }
@@ -878,9 +906,15 @@ function bouger(dt, t) {
   if ((x || y) && etat === 'jeu') marcheAuto = null; // le joueur reprend la main
   const n = Math.hypot(x, y), ecart = seconde() && etat === 'jeu' ? ecarter(dt) : null, auto = seconde() ? n < .05 || degagement ? ecart : null : marcheAuto; let resteAuto = 0; if (n > 1) { x /= n; y /= n; }
   const retard = Math.abs(angle(moi.cap - formation)), v = MARCHE * (retard > .8 && !seconde() ? .55 : 1); // laisse les collègues repasser devant sans courir
-  const repere = reference(x, y, n), s = Math.sin(repere), c = Math.cos(repere), P = moi.p, ax = P.x, az = P.z, aMoi = !seconde() || dirige(moi.g);
+  const repere = reference(x, y, n), s = Math.sin(repere), c = Math.cos(repere), P = moi.p, sens = { x: c * x + s * y, z: -s * x + c * y };
+  capVoulu = null;
+  if (premiere && n > .05 && etat === 'jeu') { // jamais de pas de côté : le regard se tourne vers la direction demandée et l'on marche droit devant soi
+    vueAuto = null; capVoulu = Math.atan2(-sens.x, -sens.z); const e = angle(capVoulu - lacet), k = Math.min(1, n) * Math.max(0, Math.cos(e)) ** 2;
+    lacet = angle(lacet + Math.max(-3.6 * dt, Math.min(3.6 * dt, e * (1 - Math.exp(-9 * dt))))); sens.x = -Math.sin(lacet) * k; sens.z = -Math.cos(lacet) * k;
+  }
+  const ax = P.x, az = P.z, aMoi = !seconde() || dirige(moi.g);
   if (aMoi) {
-  moi.vx = amorti(moi.vx ?? 0, (c * x + s * y) * v, 10, dt); moi.vz = amorti(moi.vz ?? 0, (-s * x + c * y) * v, 10, dt); if (auto || etat !== 'jeu') moi.vx = moi.vz = 0; // départ et arrêt progressifs
+  moi.vx = amorti(moi.vx ?? 0, sens.x * v, 10, dt); moi.vz = amorti(moi.vz ?? 0, sens.z * v, 10, dt); if (auto || etat !== 'jeu') moi.vx = moi.vz = 0; // départ et arrêt progressifs
   P.x += moi.vx * dt; P.z += moi.vz * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, MARCHE, dt); repousser(P, .45, 1.15);
   moi.vitesse = amorti(moi.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
   moi.vy -= 15 * dt; P.y += moi.vy * dt; if (P.y <= 0) { P.y = 0; moi.vy = 0; }
@@ -1111,7 +1145,8 @@ function yeux(dt) {
     camera.fov = amorti(camera.fov, but, 3, dt); camera.updateProjectionMatrix();
   }
   if (!vueAuto && etat === 'jeu' && moi.vitesse > .3 && performance.now() - regardLibre > 1200) { // en marchant, le regard ne laisse pas sortir la personne de l'image
-    const h = approche = enVueDevant(lacet); if (h) { const e = angle(versPersonne(h) - lacet), m = Math.min(.3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .5); if (Math.abs(e) > m) lacet = angle(lacet + (e - Math.sign(e) * m) * (1 - Math.exp(-3 * dt))); }
+    const h = approche = enVueDevant(lacet); if (h && (capVoulu === null || Math.abs(angle(versPersonne(h) - capVoulu)) < .6)) { // on ne ramène pas le regard vers la personne si le joueur s'en va ailleurs
+      const e = angle(versPersonne(h) - lacet), m = Math.min(.3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .5); if (Math.abs(e) > m) { const d = (e - Math.sign(e) * m) * (1 - Math.exp(-3 * dt)); lacet = angle(lacet + d); refCap = angle(refCap + d); } }
   }
   if (vueAuto) {
     lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
@@ -1232,4 +1267,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
