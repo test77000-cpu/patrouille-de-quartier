@@ -25,7 +25,7 @@ Au menu, on choisit son personnage :
 - **Gendarme en appui** : il surveille la personne contrôlée et passe les menottes.
 - **Gendarme en couverture** : il surveille les alentours, la porte ou l'avant de la voiture.
 
-Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gendarmes le suivent. Quand il approche d'une personne, le chef, dirigé par l'ordinateur, vient mener le contrôle. En mode difficile, il attend que le joueur ait rejoint son poste (anneau jaune) pour commencer le contrôle.
+Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gendarmes le suivent. Près d'une personne à contrôler, ils attendent : le joueur s'arrête à sa place et clique sur « Appui en place » ou « Couverture en place ». Les deux autres se placent alors autour de lui, et le chef, dirigé par l'ordinateur, mène le contrôle. En mode facile, un anneau jaune montre la place conseillée.
 
 ## Commandes
 
