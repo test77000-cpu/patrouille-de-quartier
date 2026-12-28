@@ -72,6 +72,14 @@ const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
   { cote: -1, m: creerGendarme({ peau: '#efc3a2', cheveux: '#b67a3c', chignon: true, modele: 'collegue_g' }), lat: -ECART, av: AVANCE },
 ].map(c => ({ ...c, avant: new THREE.Vector3(), vitesse: 0 }));
 scene.add(joueur.m, ...collegues.map(c => c.m));
+for (const g of collegues) g.p = g.avant;
+/* Personnage joué. Le chef (joueur) mène toujours la patrouille ; si le joueur a choisi un autre rôle, le chef avance et parle tout seul.
+   moi : gendarme dirigé par les touches et suivi par la caméra (le chef lui-même, ou une fiche liée au collègue g). */
+const ROLES = { chef: null, appui: -1, couverture: 1 }; // côté du collègue
+let role = 'chef', moi = joueur;
+const seconde = () => moi !== joueur, equipe = () => [joueur.p, ...collegues.map(g => g.avant)];
+/** Les deux autres gendarmes (seulement s'ils sont assez près, quand on ne joue pas le chef). */
+const compagnons = () => equipe().filter(p => p !== moi.p && (!seconde() || Math.hypot(p.x - moi.p.x, p.z - moi.p.z) < 9));
 const gens = HABITANTS.map(h => {
   const m = creerHabitant(h.look), photo = portrait(m);
   if (h.siege) { // assis dans la voiture (modèles simples : jambes cachées sous la carrosserie)
@@ -165,8 +173,18 @@ $('action').onclick = () => agir(); $('saut').onclick = () => sauter();
 $('fond-carte').onclick = () => rendreCarte();
 for (const m of ['facile', 'difficile']) $(m).onclick = () => { commencer(m); if (!tactile) verrouiller(); };
 let mode = 'facile';
+function choisirRole(r) {
+  role = r in ROLES ? r : 'chef'; const g = collegues.find(c => c.cote === ROLES[role]);
+  moi = g ? { g, m: g.m, p: g.avant, vy: 0, vitesse: 0, cap: 0 } : joueur; for (const n in enMain) moi.m.userData.os.mainD.add(enMain[n]);
+  for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
+  $('facile').lastElementChild.textContent = g ? 'Tu prends ta place automatiquement pendant les contrôles.' : 'Les autres gendarmes se placent automatiquement.';
+  $('difficile').lastElementChild.textContent = g ? 'Tu dois rejoindre ton poste toi-même : le chef t\'attend pour commencer le contrôle.' : 'Les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle.';
+  $('role-aide').textContent = { chef: 'Tu mènes la patrouille et tu poses les questions.', appui: 'Tu surveilles la personne contrôlée et tu passes les menottes. Le chef mène les contrôles.', couverture: 'Tu surveilles les alentours, la porte ou l\'avant de la voiture. Le chef mène les contrôles.' }[role];
+  try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
+}
+for (const n in ROLES) $('role-' + n).onclick = () => choisirRole(n);
 function commencer(m) { mode = m === 'difficile' ? m : 'facile'; etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); ouvrirSon(); }
-function sauter() { if (etat === 'jeu' && joueur.p.y === 0) joueur.vy = 5.6; }
+function sauter() { if (etat === 'jeu' && moi.p.y === 0) moi.vy = 5.6; }
 
 /* ---------- Son ---------- */
 let audio = null, moteurVolume = null, sonActif = true;
@@ -192,7 +210,7 @@ function sonErreur() {
 function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
 /** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
 function changerVue(v = !premiere) {
-  premiere = v; derriere = null; if (!enCours) { lacet = jouable() ? joueur.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
+  premiere = v; derriere = null; if (!enCours) { lacet = jouable() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
   $('vue-jeu').lastElementChild.textContent = premiere ? 'Vue 3e personne' : 'Vue 1re personne';
   $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
   try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
@@ -208,7 +226,7 @@ let jeton = 0; // change quand un contrôle est interrompu : la suite du dialogu
 const suite = p => { const j = jeton; return p.then(v => j === jeton ? v : new Promise(() => {})); };
 const pause = s => suite(new Promise(r => setTimeout(r, s * 1000)));
 const insecable = t => t.replace(/ ([:;?!])/g, '\u00a0$1');
-function dire(qui, texte) { $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
+function dire(qui, texte) { if (qui === 'Vous' && seconde()) qui = 'Chef de patrouille'; else if (qui === 'Moi') qui = 'Vous'; $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
 /** Affiche une réplique le temps de la lire ; E passe à la suite. */
 function replique(qui, texte) {
   dire(qui, texte);
@@ -216,6 +234,7 @@ function replique(qui, texte) {
 }
 /** Pose une question au joueur. options : [[valeur, texte affiché], …] ; clic ou touches 1, 2, 3. */
 function choisir(qui, question, options) {
+  if (seconde()) { const v = options.map(o => o[0]), bon = v.includes('non') ? 'non' : v.includes(false) ? false : v[0]; return replique(qui, question).then(() => bon); } // le chef répond lui-même, correctement
   dire(qui, question);
   const verrou = !!document.pointerLockElement;
   return suite(new Promise(r => {
@@ -272,7 +291,8 @@ let petite = petites.identite;
 async function remettre(h, type) {
   petite = petites[type]; h.tend = true; await pause(.5); petite.visible = true; await pause(.9);
   vol = { t: 0, de: petite.position.clone() }; await pause(.5);
-  petite.visible = false; vol = null; h.tend = false; dire();
+  if (seconde()) await pause(1.6); // le chef lit le document qu'il a en main
+  petite.visible = false; vol = null; h.tend = false; dire(); if (seconde()) return terminer(h, 'Merci, tout est en ordre. Bonne journée !');
   $('carte').className = type; $('c-titre').textContent = DOCS[type].titre;
   $('c-champs').replaceChildren(...DOCS[type].champs(h.carte).map(([l, v, large]) => {
     const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); if (large) d.className = 'large'; t.textContent = l; x.textContent = v; d.append(t, x); return d;
@@ -329,7 +349,7 @@ async function controlerPassager(h) {
 }
 function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
 /** Fin du contrôle : retour derrière le chef, ou à ses yeux (incl : inclinaison du regard). */
-function quitterVueGenerale(incl) { if (premiere) { lacet = joueur.cap; tangage = incl; vueAuto = null; } else vueAuto = { lacet, tangage: .1 }; }
+function quitterVueGenerale(incl) { if (premiere) { lacet = moi.cap; tangage = incl; vueAuto = null; } else vueAuto = { lacet, tangage: .1 }; }
 async function terminer(h, texte) {
   h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
   if (h.siege) { // la voiture repart quand le conducteur et le passager ont tous les deux été contrôlés
@@ -361,7 +381,8 @@ async function sortirCouteau(h) {
   h.lame ??= creerCouteau(); const c = h.lame, u = h.m.userData; c.visible = true;
   if (u.tenir) u.tenir(c); else { u.os.mainD.add(c); c.position.set(0, -.04, .02); c.rotation.set(.45, 0, 0); } // manche serré dans le poing, lame du côté du pouce
   h.menace = true; h.poche = 0; zoom = { h, t: 0 }; dire(); bruit(.18, 5200, .35, .1); bruit(.1, 3400, .5, .16);
-  await pause(FONDU + GROS_PLAN); quitterVueGenerale(0); etat = 'jeu'; enCours = null; dire('Gendarme', 'Couteau ! Lâchez ça !'); await pause(3.2); if (etat === 'jeu') dire();
+  await pause(FONDU + GROS_PLAN); if (seconde()) moi.cap = versPersonne(h); quitterVueGenerale(0); // il se retourne vers la menace
+  etat = 'jeu'; enCours = null; dire('Gendarme', 'Couteau ! Lâchez ça !'); await pause(3.2); if (etat === 'jeu') dire();
 }
 /** Lâche le couteau, qui tombe au sol. */
 function lacher(h) { if (!h.lame || h.lame.userData.tombe !== undefined) return; scene.attach(h.lame); h.lame.userData.tombe = 0; }
@@ -404,14 +425,14 @@ $('armement').onclick = () => { ouvrirArmement(); $('armement').blur(); };
 ARMES.forEach((n, i) => $('armes').children[i].onclick = () => prendre(n));
 $('tirer').onclick = () => { $('tirer').blur(); tirer(); }; $('interpeller').onclick = () => { $('interpeller').blur(); if (auSol()) interpeller(); else embarquer(); };
 const emmene = h => h.statut === 'part' || h.statut === 'parti' || h.statut === 'tenu' || h.statut === 'monte' || h.statut === 'assis';
-const auSol = () => gens.find(h => h.statut === 'sol' && h.sol > .95 && Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z) < 9);
-/** Personne à pied en face du joueur, à portée du Taser. */
+const auSol = () => gens.find(h => h.statut === 'sol' && h.sol > .95 && Math.hypot(h.x - moi.p.x, h.z - moi.p.z) < 9);
+/** Personne à pied en face du moi, à portée du Taser. */
 function enFace() {
   if (arme !== 'taser' || recharge > 0 || (etat !== 'jeu' && etat !== 'dialogue')) return null;
-  const cap = parLesYeux() ? lacet : joueur.cap; let mieux = PORTEE_TASER, qui = null;
+  const cap = parLesYeux() ? lacet : moi.cap; let mieux = PORTEE_TASER, qui = null;
   for (const h of gens) {
-    const dx = h.x - joueur.p.x, dz = h.z - joueur.p.z, d = Math.hypot(dx, dz); if (h.siege || h.statut || d > mieux) continue;
-    if (Math.abs(angle(Math.atan2(-dx, -dz) - cap)) < .4 && !obstacles.some(o => o.mur && coupe(o, joueur.p.x, joueur.p.z, h.x, h.z))) { mieux = d; qui = h; }
+    const dx = h.x - moi.p.x, dz = h.z - moi.p.z, d = Math.hypot(dx, dz); if (h.siege || h.statut || d > mieux) continue;
+    if (Math.abs(angle(Math.atan2(-dx, -dz) - cap)) < .4 && !obstacles.some(o => o.mur && coupe(o, moi.p.x, moi.p.z, h.x, h.z))) { mieux = d; qui = h; }
   }
   return qui;
 }
@@ -425,7 +446,7 @@ function tirer() {
   }
   fermerArmes(); dire(); recharge = 2.5; decharge = { h, t: 0 };
   // La personne tombe en travers, du côté où il y a la place, sans toucher les collègues.
-  const a = Math.atan2(joueur.p.x - h.x, joueur.p.z - h.z); let place = -Infinity;
+  const a = Math.atan2(moi.p.x - h.x, moi.p.z - h.z); let place = -Infinity;
   for (const e of [1.4, -1.4, 1, -1, 2, -2, 2.6, -2.6, .3]) {
     const u = Math.sin(a + e), v = Math.cos(a + e); let note = -Math.abs(Math.abs(e) - 1.4);
     for (const l of [.6, 1.1, 1.7]) { const x = h.x + u * l, z = h.z + v * l; h.o.r = 0; if (!libre(x, z, .25)) note -= 5; h.o.r = .35; for (const g of [...collegues.map(c => c.avant), joueur.p]) if (Math.hypot(g.x - x, g.z - z) < .7) note -= 2; }
@@ -459,11 +480,12 @@ function suivreTir(dt, t) {
 const HAUT = new THREE.Vector3(0, 1, 0);
 /** Bras du joueur : arme basse en marchant, en joue face à quelqu'un. */
 function tenirArme(dt, marche) {
-  const o = joueur.m.userData.os, face = arme && !marche && (enCours ?? cible ?? enFace() ?? auSol()); mire = amorti(mire, face && !face.siege ? 1 : 0, 7, dt);
-  joueur.arme = amorti(joueur.arme ?? 0, arme ? 1 : 0, 9, dt); const k = joueur.arme, m = mire, mix = (n, x, z = 0) => { const q = o[n].rotation; q.x += (x - q.x) * k; q.z += (z - q.z) * k; };
-  const vise = face && !face.siege ? Math.atan2(1.42 - (face.statut ? .3 : VENTRE), Math.hypot(face.x - joueur.p.x, face.z - joueur.p.z)) : 0, bas = joueur.vise = amorti(joueur.vise ?? 0, vise, 7, dt); // canon incliné vers le ventre
+  const o = moi.m.userData.os, face = arme && !marche && (enCours ?? cible ?? enFace() ?? auSol()); mire = amorti(mire, face && !face.siege ? 1 : 0, 7, dt);
+  const pris = moi.g && (moi.g.mission || moi.g.tient || moi.g.aGenoux); if (arme) enMain[arme].visible = !pris; // mains occupées : arme rangée
+  moi.arme = amorti(moi.arme ?? 0, arme && !pris ? 1 : 0, 9, dt); const k = moi.arme, m = mire, mix = (n, x, z = 0) => { const q = o[n].rotation; q.x += (x - q.x) * k; q.z += (z - q.z) * k; };
+  const vise = face && !face.siege ? Math.atan2(1.42 - (face.statut ? .3 : VENTRE), Math.hypot(face.x - moi.p.x, face.z - moi.p.z)) : 0, bas = moi.vise = amorti(moi.vise ?? 0, vise, 7, dt); // canon incliné vers le ventre
   if (k > .01) { mix('brasD', -.41 - .71 * m + bas * m, .28 - .09 * m); mix('coudeD', -.47 - .03 * m, .09 + .16 * m); mix('brasG', -.6 - .68 * m + bas * m, -.33 + .14 * m); mix('coudeG', -.13 - .06 * m, -.12 - .25 * m); } else o.coudeD.rotation.z = o.coudeG.rotation.z = 0;
-  const b = Math.sin(joueur.m.userData.phase) * Math.min(1, joueur.vitesse / 2); mainsVue.position.set(.13 - .03 * m + b * .006, -.235 + .04 * m - Math.abs(b) * .008 - (1 - k) * .3, -.5); mainsVue.rotation.x = .14 * (1 - m) + m * Math.max(-.35, Math.min(.35, tangage - bas));
+  const b = Math.sin(moi.m.userData.phase) * Math.min(1, moi.vitesse / 2); mainsVue.position.set(.13 - .03 * m + b * .006, -.235 + .04 * m - Math.abs(b) * .008 - (1 - k) * .3, -.5); mainsVue.rotation.x = .14 * (1 - m) + m * Math.max(-.35, Math.min(.35, tangage - bas));
 }
 /** Gestes d'un collègue : à genoux pour menotter, ou main sur les menottes de la personne qu'il tient. */
 function gestes(g, dt) {
@@ -510,7 +532,7 @@ function maitriser(h, dt, t) {
 /** Le collègue disponible le plus proche menotte la personne au sol, la relève et la tient par les menottes. */
 async function interpeller() {
   const h = auSol(); if (!h || etat !== 'jeu') return;
-  const g = collegues.filter(c => !c.tient).sort((a, b) => Math.hypot(a.avant.x - h.x, a.avant.z - h.z) - Math.hypot(b.avant.x - h.x, b.avant.z - h.z))[0]; if (!g) return;
+  const appui = c => seconde() && c.cote !== ROLES.appui ? 100 : 0, g = collegues.filter(c => !c.tient).sort((a, b) => appui(a) - appui(b) || Math.hypot(a.avant.x - h.x, a.avant.z - h.z) - Math.hypot(b.avant.x - h.x, b.avant.z - h.z))[0]; if (!g) return;
   fermerArmes(); etat = 'interpellation'; enCours = h; vueAuto = choisirVue(h); touches.clear(); stick.x = stick.y = 0; dire('Vous', 'Gendarmerie nationale ! Ne bougez plus, on va vous passer les menottes.');
   // La voiture part tout de suite, pour être garée à 3 secondes de marche quand la personne sera relevée.
   patrouille.venir(joueur.p, MARCHE * 3, [joueur.p, ...collegues.map(c => c.avant), ...gens.filter(x => !x.siege && !emmene(x)), { x: h.x + Math.sin(h.chute), z: h.z + Math.cos(h.chute) }].map(q => ({ x: q.x, z: q.z, r: 1 })));
@@ -519,19 +541,19 @@ async function interpeller() {
   g.mission = { ...place(c), cap: Math.atan2(-v * c, u * c) }; g.reste = 9;
   for (let i = 0; i < 100 && g.reste > .15; i++) await pause(.1);
   g.aGenoux = true; await pause(.9); h.passe = true; await pause(.7); h.fers = creerEquipement('menottes'); scene.add(h.fers); for (const d of [0, .07, .14, .4, .47]) bruit(.03, 4200, .7, d); await pause(.9);
-  dire('Gendarme', h.lame ? 'Menottes passées, couteau récupéré. On relève la personne.' : 'Menottes passées. On relève la personne.'); if (h.lame) h.lame.visible = false; g.aGenoux = false; await pause(.5);
+  dire(g === moi.g ? 'Moi' : 'Gendarme', h.lame ? 'Menottes passées, couteau récupéré. On relève la personne.' : 'Menottes passées. On relève la personne.'); if (h.lame) h.lame.visible = false; g.aGenoux = false; await pause(.5);
   g.mission = { x: h.x + u * .35, z: h.z + v * .35, cap: h.chute }; await pause(.7); // il passe derrière elle pour la relever
   h.pied = { x: h.x, z: h.z }; h.gardien = g; h.tLeve = 0; h.statut = 'leve'; g.tient = h; await pause(1.8);
   h.statut = 'tenu'; h.sol = 0; h.o.x = h.o.z = 1e4; g.mission = null; if (dispositif?.groupe === groupeDe(h)) dispositif = null;
   const fin = terminer(h, 'Interpellation terminée. On conduit la personne à la voiture.');
-  const vers = Math.atan2(joueur.p.x - patrouille.x, joueur.p.z - patrouille.z); if (premiere) lacet = joueur.cap = vers; else vueAuto = { lacet: vers, tangage: .1 }; // la caméra montre où est la voiture
+  const vers = Math.atan2(moi.p.x - patrouille.x, moi.p.z - patrouille.z); if (premiere) lacet = moi.cap = vers; else vueAuto = { lacet: vers, tangage: .1 }; // la caméra montre où est la voiture
   return fin;
 }
 /** Collègue qui tient une personne, quand le joueur est arrivé à la voiture. */
-const aEmbarquer = () => { if (patrouille.etat !== 'arrivee') return null; const [x, z] = patrouille.portiere(joueur.p); return Math.hypot(x - joueur.p.x, z - joueur.p.z) < 2.6 && collegues.find(g => g.tient) || null; };
-async function embarquer() {
-  const g = aEmbarquer(); if (!g || etat !== 'jeu') return; const h = g.tient;
-  fermerArmes(); etat = 'interpellation'; enCours = h; vueAuto = choisirVue({ x: patrouille.x, z: patrouille.z, statut: 'voiture' }); touches.clear(); stick.x = stick.y = 0; dire('Gendarme', 'Attention à la tête. Montez.');
+const aEmbarquer = () => { if (patrouille.etat !== 'arrivee' || seconde() && !moi.g.tient) return null; const [x, z] = patrouille.portiere(moi.p); return Math.hypot(x - moi.p.x, z - moi.p.z) < 2.6 && (moi.g ?? collegues.find(g => g.tient)) || null; };
+async function embarquer(g = aEmbarquer()) {
+  if (!g || etat !== 'jeu') return; const h = g.tient;
+  fermerArmes(); etat = 'interpellation'; enCours = h; vueAuto = choisirVue({ x: patrouille.x, z: patrouille.z, statut: 'voiture' }); touches.clear(); stick.x = stick.y = 0; dire(g === moi.g ? 'Moi' : 'Gendarme', 'Attention à la tête. Montez.');
   const [x, z, cote] = patrouille.portiere(g.avant, 1.95), c = patrouille.cap; g.mission = { x, z, cap: Math.atan2(-Math.cos(c) * cote, Math.sin(c) * cote) }; g.reste = 9;
   for (let i = 0; i < 80 && g.reste > .15; i++) await pause(.1); await pause(.5);
   bruit(.12, 300, .8); h.pied = { x: h.x, z: h.z, cap: h.m.rotation.y }; h.tLeve = 0; h.siegeArriere = patrouille.passagers.length ? -patrouille.passagers[0].siegeArriere : cote; h.statut = 'monte'; g.tient = null; await pause(1.2);
@@ -673,8 +695,8 @@ function reference(x, y, n) {
 }
 /** Meilleure place libre devant le joueur : on réduit l'avance, puis l'écart. */
 function placeCollegue(cote, sx, cx) {
-  const serre = premiere && camera.aspect < 1, E = serre ? 1.15 : ECART; // téléphone, première personne : plus loin et plus serrés pour rester dans l'image
-  for (const e of [1, .75, .5]) for (let av = serre ? 3.6 : premiere ? 3 : AVANCE; av >= .3; av -= .3) {
+  const mesYeux = premiere && !seconde(), serre = mesYeux && camera.aspect < 1, E = serre ? 1.15 : ECART; // téléphone, première personne : plus loin et plus serrés pour rester dans l'image
+  for (const e of [1, .75, .5]) for (let av = serre ? 3.6 : mesYeux ? 3 : AVANCE; av >= .3; av -= .3) {
     const l = cote * E * e; let ok = true;
     for (let t = 1; t > .3 && ok; t -= .2) ok = libre(joueur.p.x + (cx * l - sx * av) * t, joueur.p.z + (-sx * l - cx * av) * t, .33);
     if (ok) return [l, av];
@@ -706,7 +728,8 @@ function marcherVers(g, tx, tz, vmax, dt) {
   let dx = ex - A.x, dz = ez - A.z; const troncon = Math.hypot(dx, dz) || 1e-6;
   if (reste < .02) return reste;
   dx /= troncon; dz /= troncon; let ux = dx, uz = dz;
-  for (const o of [...gens.filter(h => !h.siege && !h.statut), joueur.p]) {
+  for (const o of new Set([...gens.filter(h => !h.siege && !h.statut), joueur.p, moi.p])) {
+    if (o === A || g.passe > 0 && o === moi.p) continue;
     const ox = o.x - A.x, oz = o.z - A.z, long = ox * dx + oz * dz, ecart = ox * dz - oz * dx; // ecart : de quel côté est l'obstacle
     if (long > 0 && long < Math.min(troncon, 2.2) && Math.abs(ecart) < .85) { const k = (ecart > 0 ? -1 : 1) * (1 - Math.abs(ecart) / .85) * 1.6; ux += dz * k; uz -= dx * k; }
   }
@@ -734,6 +757,46 @@ function posteDePorte(p, h) {
   const choix = [[h.x + (p.x - h.x) / d * 2, h.z + (p.z - h.z) / d * 2], devant(0, 1.8), devant(-1.6, 1.6), devant(1.6, 1.6)];
   return choix.find(([x, z]) => libre(x, z, .35) && Math.hypot(x - joueur.p.x, z - joueur.p.z) > 1.2) ?? choix[1];
 }
+/** Le joueur dirige-t-il ce collègue ? Sinon (contrôle, menottage) il rejoint sa place tout seul. */
+const dirige = g => g === moi.g && !g.mission && etat !== 'menu' && (etat === 'jeu' || !controle);
+const enAlerte = () => gens.find(h => (h.menace && !h.statut || h.statut === 'sol' || h.statut === 'leve') && Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z) < 12);
+const aSonPoste = () => { const b = moi.g.but; return moi.g.mode === 'poste' && Math.hypot(moi.p.x - b.x, moi.p.z - b.z) < .8; };
+/** Le joueur, immobile, gêne la voiture contrôlée qui repart : au bout de deux secondes il s'écarte à côté du chef. */
+let gene = 0;
+function ecarter(dt) {
+  const p = moi.p; if (depart.etat !== 'roule' || depart.vitesse > .3 || Math.hypot(depart.x - p.x, depart.z - p.z) > 4.6 || !conduite.ecart) { gene = 0; return null; }
+  if ((gene += dt) < 2) return null; const [x, z] = conduite.ecart, d = Math.hypot(x - depart.x, z - depart.z) || 1;
+  return { x: x + (x - depart.x) / d * 1.5, z: z + (z - depart.z) / d * 1.5, cap: moi.cap, fin() {} };
+}
+let conduite = { h: null, place: null, attente: 1.5 };
+/** Chef dirigé par l'ordinateur : où va-t-il ? Il lance le contrôle quand il est en place et que le joueur l'est aussi. */
+function conduire(dt) {
+  const c = conduite, P = joueur.p; c.enPlace = false; if (etat !== 'jeu' || enAlerte()) { c.h = null; c.attente = 1.2; return null; }
+  if ((c.attente -= dt) > 0) return null;
+  const garde = collegues.find(g => g.tient);
+  if (garde) {
+    c.h = null; if (patrouille.etat !== 'arrivee') return null; const [x, z] = patrouille.portiere(P, 2.4), [a, b] = patrouille.portiere(garde.avant);
+    if (Math.hypot(x - P.x, z - P.z) > .3) return { x, z }; if (garde !== moi.g && Math.hypot(a - garde.avant.x, b - garde.avant.z) < 4.5) embarquer(garde); return null;
+  }
+  if (depart.etat === 'roule' && Math.hypot(depart.x - P.x, depart.z - P.z) < 9) { // il s'écarte pour laisser repartir la voiture
+    c.h = null; const k = Math.sign((P.x - VOITURE.x) * Math.cos(VOITURE.angle)) || 1; c.ecart ??= surVoiture(k * 3.6, -1.5); const [x, z] = c.ecart; return Math.hypot(x - P.x, z - P.z) > .3 ? { x, z } : null;
+  }
+  const h = prochain(); if (!h) return null; if (c.h !== h) { c.h = h; c.place = h.siege ? placeJoueur(h.siege) : devant(h); }
+  const loin = q => Math.hypot(q.x - c.place.x, q.z - c.place.z), d = loin(P);
+  if (d > .15) return Math.hypot(moi.p.x - P.x, moi.p.z - P.z) > 9 && loin(moi.p) > d ? null : c.place; // il attend le joueur resté en arrière
+  c.enPlace = true; if (controle === h || controle?.siege && h.siege) { if (mode === 'facile' || aSonPoste()) demander(h); } return null;
+}
+function menerChef(dt, t) {
+  const P = joueur.p, ax = P.x, az = P.z, auto = marcheAuto ?? conduire(dt), retard = Math.abs(angle(joueur.cap - formation)); let reste = 0, vise = joueur.cap; const c = conduite;
+  c.passe = Math.max(0, (c.passe ?? 0) - dt); c.bloque = auto && joueur.vitesse < .2 ? (c.bloque ?? 0) + dt : 0; if (c.bloque > .8) { c.passe = 2; c.bloque = 0; } // le joueur lui barre la route : il passe quand même
+  if (auto) { reste = marcherVers({ avant: P, passe: c.passe }, auto.x, auto.z, MARCHE * (retard > .8 && !marcheAuto ? .55 : 1), dt); repousser(P, .45, 1.15); }
+  joueur.vitesse = amorti(joueur.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt); joueur.m.position.set(P.x, .05, P.z);
+  const qui = enCours ?? enAlerte() ?? (Math.hypot((conduite.place?.x ?? 1e4) - P.x, (conduite.place?.z ?? 0) - P.z) < 1 ? conduite.h : null);
+  if (auto && reste > .35) vise = Math.atan2(ax - P.x, az - P.z);
+  else if (qui) { vise = Math.atan2(P.x - qui.x, P.z - qui.z); if (qui.siege) { const p = placeJoueur(qui.siege); if (Math.hypot(P.x - p.x, P.z - p.z) < .9) vise = p.cap; } }
+  if (marcheAuto && reste < .06 && Math.abs(angle(joueur.cap - marcheAuto.cap)) < .06) marcheAuto.fin();
+  joueur.cap = angle(joueur.cap + angle(vise - joueur.cap) * (1 - Math.exp(-9 * dt))); joueur.m.rotation.y = joueur.cap + Math.PI; animer(joueur.m, joueur.vitesse, dt, t);
+}
 function bouger(dt, t) {
   let x = 0, y = 0;
   if (etat === 'jeu') {
@@ -741,17 +804,17 @@ function bouger(dt, t) {
     x = k('KeyD') - k('KeyA') + stick.x; y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y;
     const f = (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt; if (f) { lacet = angle(lacet + f); refCap = angle(refCap + f); vueAuto = derriere = null; regardLibre = performance.now(); }
   }
-  const auto = marcheAuto; let resteAuto = 0;
-  const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; }
-  const retard = Math.abs(angle(joueur.cap - formation)), v = MARCHE * (retard > .8 ? .55 : 1); // laisse les collègues repasser devant sans courir
-  const repere = reference(x, y, n), s = Math.sin(repere), c = Math.cos(repere), P = joueur.p, ax = P.x, az = P.z;
-  joueur.vx = amorti(joueur.vx ?? 0, (c * x + s * y) * v, 10, dt); joueur.vz = amorti(joueur.vz ?? 0, (-s * x + c * y) * v, 10, dt); if (auto || etat !== 'jeu') joueur.vx = joueur.vz = 0; // départ et arrêt progressifs
-  P.x += joueur.vx * dt; P.z += joueur.vz * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, MARCHE, dt); repousser(P, .45, 1.15);
-  joueur.vitesse = amorti(joueur.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
-  joueur.vy -= 15 * dt; P.y += joueur.vy * dt; if (P.y <= 0) { P.y = 0; joueur.vy = 0; }
-  joueur.m.position.set(P.x, P.y + .05, P.z); 
+  const n = Math.hypot(x, y), auto = seconde() ? n < .05 && etat === 'jeu' ? ecarter(dt) : null : marcheAuto; let resteAuto = 0; if (n > 1) { x /= n; y /= n; }
+  const retard = Math.abs(angle(moi.cap - formation)), v = seconde() ? moi.g.tient ? MARCHE : 2.2 : MARCHE * (retard > .8 ? .55 : 1); // laisse les collègues repasser devant sans courir
+  const repere = reference(x, y, n), s = Math.sin(repere), c = Math.cos(repere), P = moi.p, ax = P.x, az = P.z, aMoi = !seconde() || dirige(moi.g);
+  if (aMoi) {
+  moi.vx = amorti(moi.vx ?? 0, (c * x + s * y) * v, 10, dt); moi.vz = amorti(moi.vz ?? 0, (-s * x + c * y) * v, 10, dt); if (auto || etat !== 'jeu') moi.vx = moi.vz = 0; // départ et arrêt progressifs
+  P.x += moi.vx * dt; P.z += moi.vz * dt; if (auto) resteAuto = marcherVers({ avant: P }, auto.x, auto.z, MARCHE, dt); repousser(P, .45, 1.15);
+  moi.vitesse = amorti(moi.vitesse, Math.hypot(P.x - ax, P.z - az) / dt, 15, dt);
+  moi.vy -= 15 * dt; P.y += moi.vy * dt; if (P.y <= 0) { P.y = 0; moi.vy = 0; }
+  moi.m.position.set(P.x, P.y + .05, P.z); 
   // Le corps regarde dans le sens de la marche ; à l'arrêt près de quelqu'un, il se tourne vers lui.
-  const qui = enCours ?? auSol() ?? cible; let vise = joueur.cap;
+  const qui = enCours ?? auSol() ?? cible; let vise = moi.cap;
   if (n > .05) {
     vise = premiere ? lacet : Math.atan2(-(c * x + s * y), s * x - c * y);
     if (!premiere) derriere = vise; // la caméra revient derrière lui
@@ -761,28 +824,33 @@ function bouger(dt, t) {
     vise = Math.atan2(P.x - qui.x, P.z - qui.z);
     if (qui.siege) { const p = placeJoueur(qui.siege); if (Math.hypot(P.x - p.x, P.z - p.z) < .9) vise = p.cap; } // arrivé à sa place : 60 degrés
   }
-  if (auto) { if (resteAuto < .06 && Math.abs(angle(joueur.cap - auto.cap)) < .06) auto.fin(); }
-  joueur.cap = angle(joueur.cap + angle(vise - joueur.cap) * (1 - Math.exp(-12 * dt))); joueur.m.rotation.y = joueur.cap + Math.PI;
-  animer(joueur.m, joueur.vitesse, dt, t, P.y > .05); tenirArme(dt, n > .05 || auto);
+  const g = moi.g; if (g?.but && etat === 'jeu' && n <= .05 && !qui && !premiere && g.mode === 'poste' && Math.hypot(P.x - g.but.x, P.z - g.but.z) < .7) vise = g.but.cap - Math.PI; // à son poste, il se tourne du bon côté
+  if (auto) { if (resteAuto < .06 && Math.abs(angle(moi.cap - auto.cap)) < .06) auto.fin(); }
+  moi.cap = angle(moi.cap + angle(vise - moi.cap) * (1 - Math.exp(-12 * dt))); moi.m.rotation.y = moi.cap + Math.PI;
+  animer(moi.m, moi.vitesse, dt, t, P.y > .05); if (g) { g.vitesse = moi.vitesse; g.cap = moi.cap + Math.PI; gestes(g, dt); g.m.userData.os.tete.rotation.y = amorti(g.m.userData.os.tete.rotation.y, 0, 6, dt); } tenirArme(dt, n > .05 || auto);
+  }
+  if (seconde()) menerChef(dt, t);
 
   formation = angle(formation + Math.max(-TOURNE * dt, Math.min(TOURNE * dt, angle(joueur.cap - formation) * (1 - Math.exp(-5 * dt)))));
   const sf = Math.sin(formation), cf = Math.cos(formation);
-  const dist = h => Math.hypot(h.x - P.x, h.z - P.z);
-  if (mode === 'difficile') suivreDispositif(dist);
+  const C = joueur.p, dist = h => Math.hypot(h.x - C.x, h.z - C.z), facile = mode === 'facile' || seconde();
+  if (!facile) suivreDispositif(dist);
   else if (controle && (dist(controle) > DEPART || emmene(controle) || controle.fait) && etat === 'jeu') controle = null;
-  if (!controle && mode === 'facile') {
+  if (!controle && facile) {
     controle = gens.filter(h => dist(h) < APPROCHE && !h.fait && !emmene(h)).sort((a, b) => dist(a) - dist(b))[0] ?? null;
     if (controle?.siege) { cotePlayer = coteVoiture(); guetteur = -cotePlayer; } // celui qui est déjà du côté du capot part à l'avant
   }
-  if (controle?.siege && Math.abs(P.x - VOITURE.x) > .9) cotePlayer = coteVoiture();
+  if (controle?.siege && Math.abs(C.x - VOITURE.x) > .9) cotePlayer = coteVoiture();
   const porte = controle && !controle.siege && porteProche(controle);
   if (!porte) { if (!controle?.siege) guetteur = 1; }
   else { // le collègue du côté de la porte s'en charge ; marge pour éviter les échanges incessants
-    const d = dist(controle) || 1, cote = (-(controle.z - P.z) * (porte.x - controle.x) + (controle.x - P.x) * (porte.z - controle.z)) / d;
+    const d = dist(controle) || 1, cote = (-(controle.z - C.z) * (porte.x - controle.x) + (controle.x - C.x) * (porte.z - controle.z)) / d;
     if (Math.abs(cote) > .8) guetteur = Math.sign(cote);
   }
+  if (seconde()) guetteur = ROLES.couverture; // les rôles ne s'échangent pas
   for (const g of collegues) {
-    const monde = (l, a) => [P.x + cf * l - sf * a, P.z - sf * l - cf * a], ax = g.avant.x, az = g.avant.z;
+    const libreDe = dirige(g), aller = (x, z, v) => libreDe ? Math.hypot(x - g.avant.x, z - g.avant.z) : marcherVers(g, x, z, v, dt);
+    const monde = (l, a) => [C.x + cf * l - sf * a, C.z - sf * l - cf * a], ax = g.avant.x, az = g.avant.z;
     let cap = formation + Math.PI, regard = 0;
     if (g.mission) { // va menotter la personne au sol
       g.mode = 'poste'; const p = g.but = g.mission; g.reste = marcherVers(g, p.x, p.z, PAS_COLLEGUE, dt);
@@ -792,26 +860,27 @@ function bouger(dt, t) {
       if (marcherVers(g, p.x, p.z, PAS_COLLEGUE, dt) > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az); else { cap = p.cap; regard = Math.sin(t * .7) * .2; }
     } else if (controle) {
       g.mode = 'poste';
-      const h = controle, d = dist(h) || 1, fx = (h.x - P.x) / d, fz = (h.z - P.z) / d; // axe joueur -> personne ; sa droite est (-fz, fx)
+      const h = controle, d = dist(h) || 1, fx = (h.x - C.x) / d, fz = (h.z - C.z) / d; // axe joueur -> personne ; sa droite est (-fz, fx)
       const av = Math.cos(ANGLE), la = Math.sin(ANGLE) * g.cote, vx = fx * av - fz * la, vz = fz * av + fx * la;
       let ray = RAYON; const guette = g.cote === guetteur, max = guette ? RAYON + AVANCEE : RAYON;
       while (ray < max - .01 && libre(h.x + vx * (ray + .1), h.z + vz * (ray + .1), .35)) ray += .1; // s'arrête avant un obstacle
       const auto = h.siege && posteVoiture(guette); // [x, z, regard]
       const but = auto ? auto.slice(0, 2) : guette && porte ? posteDePorte(porte, h) : [h.x + vx * ray, h.z + vz * ray];
       g.but = { x: but[0], z: but[1] };
-      const reste = marcherVers(g, ...but, PAS_COLLEGUE, dt);
+      const reste = aller(...but, PAS_COLLEGUE);
       const dx = h.x - g.avant.x, dz = h.z - g.avant.z;
-      if (reste > .5) cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
-      else if (auto) { cap = auto[2]; regard = Math.sin(t * .7) * .2; }
+      if (auto) { cap = auto[2]; regard = Math.sin(t * .7) * .2; }
       else if (!guette) cap = Math.atan2(dx, dz);                                // surveille la personne
       else if (porte) { cap = Math.atan2(porte.x - g.avant.x, porte.z - g.avant.z); regard = Math.sin(t * .7) * .2; } // surveille la porte
       else { cap = Math.atan2(-dx, -dz); regard = Math.sin(t * .7) * .55; }       // surveille les alentours
-    } else {
+      g.but.cap = cap; if (reste > .5) { cap = Math.atan2(g.avant.x - ax, g.avant.z - az); regard = 0; }
+    } else if (libreDe) g.mode = 'retour';
+    else {
       const [l, a] = placeCollegue(g.cote, sf, cf);
       if (g.mode === 'poste') g.mode = 'retour';
       if (g.mode === 'retour') {
         if (marcherVers(g, ...monde(l, a), RATTRAPAGE, dt) < .5) {
-          g.mode = 'escorte'; const X = g.avant.x - P.x, Z = g.avant.z - P.z; g.lat = cf * X - sf * Z; g.av = -sf * X - cf * Z;
+          g.mode = 'escorte'; const X = g.avant.x - C.x, Z = g.avant.z - C.z; g.lat = cf * X - sf * Z; g.av = -sf * X - cf * Z;
         } else cap = Math.atan2(g.avant.x - ax, g.avant.z - az);
       } else {
         g.lat = amorti(g.lat, l, 6, dt); g.av = amorti(g.av, a, 6, dt);
@@ -824,21 +893,30 @@ function bouger(dt, t) {
       { const X = g.avant.x - ax, Z = g.avant.z - az, w = Math.hypot(X, Z) / dt; if (w > .8 && w < 6) cap = Math.atan2(X, Z); } // il regarde où il marche, jamais de pas chassés
       if (g.vitesse < .5) regard = Math.sin(t * .6 + g.cote) * .35;
     }
+    if (libreDe) continue; // déjà déplacé et animé par le joueur
     const d = Math.hypot(g.avant.x - ax, g.avant.z - az);
     g.vitesse = amorti(g.vitesse, d < 3 ? d / dt : 0, 10, dt);
     g.m.position.set(g.avant.x, .05, g.avant.z);
     g.cap = (g.cap ?? cap) + angle(cap - (g.cap ?? cap)) * (1 - Math.exp(-(g.mode === 'escorte' ? 8 : 7) * dt)); g.m.rotation.y = g.cap;
     animer(g.m, g.vitesse < .15 ? 0 : g.vitesse, dt, t); gestes(g, dt);
     const T = g.m.userData.os.tete.rotation; T.y = amorti(T.y, regard, 6, dt);
+    if (g === moi.g) { moi.cap = angle(g.cap - Math.PI); moi.vitesse = g.vitesse; moi.vx = moi.vz = 0; tenirArme(dt, g.vitesse > .3); }
   }
 }
+/** Anneau au sol : sous le personnage choisi au menu, puis à l'endroit du poste à rejoindre ; la pointe montre où regarder. */
+const anneau = (() => {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#ffd23e', side: THREE.DoubleSide }), a = new THREE.Mesh(new THREE.RingGeometry(.46, .6, 40), m), f = new THREE.Mesh(new THREE.CircleGeometry(.24, 3, -Math.PI / 2), m);
+  a.rotation.x = f.rotation.x = -Math.PI / 2; f.position.z = .82; g.add(a, f); g.visible = false; scene.add(g); return g;
+})();
+/** Mode difficile, hors rôle de chef : le poste attend le joueur. */
+const attendu = () => seconde() && mode === 'difficile' && etat === 'jeu' && !!controle && !enAlerte() && !collegues.some(g => g.tient) && moi.g.mode === 'poste' && !!moi.g.but && conduite.enPlace;
 function vivre(dt, t) {
   cible = null; let mieux = PORTEE; suivreTir(dt, t);
   for (const h of gens) {
     const dx = joueur.p.x - h.x, dz = joueur.p.z - h.z, d = Math.hypot(dx, dz), o = h.m.userData.os;
     tomber(h, dt); if (h.statut === 'part') { rentrer(h, dt, t); continue; } if (h.statut === 'parti') continue;
     if (h.statut) { maitriser(h, dt, t); continue; }
-    if (d < mieux && etat === 'jeu' && !h.fait) { mieux = d; cible = h; }
+    const dm = seconde() ? Math.hypot(moi.p.x - h.x, moi.p.z - h.z) : d; if (dm < mieux && etat === 'jeu' && !h.fait && (!seconde() || h.menace)) { mieux = dm; cible = h; } // seul le chef demande les papiers
     if (h.siege) { asseoir(h, d, dx, dz, dt, t); continue; }
     const vers = d < 8 ? Math.atan2(dx, dz) : h.angle;
     h.m.rotation.y += angle(vers - h.m.rotation.y) * (1 - Math.exp(-5 * dt));
@@ -861,17 +939,18 @@ function vivre(dt, t) {
   { const etait = depart.etat; depart.avancer(dt, [joueur.p, ...collegues.map(g => g.avant), ...gens.filter(h => !h.siege && h.statut !== 'parti'), { x: patrouille.x, z: patrouille.z }]); if (etait !== 'garee') for (const h of membres('voiture')) { h.x = depart.x + Math.cos(depart.cap) * h.siege * .4; h.z = depart.z - Math.sin(depart.cap) * h.siege * .4; } }
   $('action').hidden = !cible || cible.menace && arme === 'taser'; $('hud').classList.toggle('controle', !!enCours);
   if (cible) $('action').lastElementChild.textContent = cible.menace ? 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
-  for (const m of marques) m.visible = jouable() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
+  for (const m of marques) m.visible = jouable() && !seconde() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
+  { const b = moi.g?.but, v = etat === 'menu' ? moi.p : attendu() ? b : null; anneau.visible = !!v; if (v) { anneau.position.set(v.x, .08, v.z); anneau.rotation.y = etat === 'menu' ? Math.PI : b.cap; anneau.scale.setScalar(etat === 'menu' ? 1 : 1 + Math.sin(t * 4) * .06); anneau.children[1].visible = etat !== 'menu'; } }
   // Moteur allumé : vibration, fumée et bruit selon la distance
   voiture.m.position.y = Math.sin(t * 62) * .004; voiture.m.rotation.z = Math.sin(t * 47) * .0015;
   fumee.forEach((f, i) => { const k = (t * .55 + i / fumee.length) % 1, l = -.55 + Math.sin(i * 9) * .12 * k, a = -2.7 - k * 1.1, x = depart.x + l * Math.cos(depart.cap) + a * Math.sin(depart.cap), z = depart.z - l * Math.sin(depart.cap) + a * Math.cos(depart.cap); f.position.set(x, .36 + k * .75, z); f.scale.setScalar(.06 + k * .24); f.material.opacity = .55 * (1 - k); });
-  if (moteurVolume) { const d = Math.hypot(joueur.p.x - depart.x, joueur.p.z - depart.z); moteurVolume.gain.value = sonActif && jouable() ? (.22 + Math.min(.2, depart.vitesse * .06)) * Math.max(0, 1 - d / 30) ** 2 : 0; }
+  if (moteurVolume) { const d = Math.hypot(moi.p.x - depart.x, moi.p.z - depart.z); moteurVolume.gain.value = sonActif && jouable() ? (.22 + Math.min(.2, depart.vitesse * .06)) * Math.max(0, 1 - d / 30) ** 2 : 0; }
 }
 /** Le petit document passe de la main de la personne au centre de l'écran. */
 function presenter(h, main, dt) {
   if (h !== enCours || !petite.visible) return;
   if (!vol) { main.getWorldPosition(petite.position); petite.position.y += .07; }
-  else { vol.t = Math.min(1, vol.t + dt / .5); camera.getWorldDirection(V); W.copy(camera.position).addScaledVector(V, .5); petite.position.lerpVectors(vol.de, W, vol.t ** 2); }
+  else { vol.t = Math.min(1, vol.t + dt / .5); if (seconde()) joueur.m.userData.os.mainD.getWorldPosition(W); else { camera.getWorldDirection(V); W.copy(camera.position).addScaledVector(V, .5); } petite.position.lerpVectors(vol.de, W, vol.t ** 2); }
   petite.quaternion.copy(camera.quaternion);
 }
 /** Occupant de la voiture : seule la tête suit le joueur ; il tend le document par la fenêtre. */
@@ -949,39 +1028,39 @@ function choisirVue(h) {
 }
 /** Première personne : la caméra est à hauteur des yeux. */
 function yeux(dt) {
-  const P = joueur.p, k = 1 - Math.exp(-5 * dt);
+  const P = moi.p, k = 1 - Math.exp(-5 * dt);
   { // le champ s'élargit pour garder les deux collègues dans l'image
-    let demi = 0; for (const g of collegues) { const X = g.avant.x - P.x, Z = g.avant.z - P.z, f = -X * Math.sin(lacet) - Z * Math.cos(lacet), l = Math.abs(X * Math.cos(lacet) - Z * Math.sin(lacet)); if (f > .8) demi = Math.max(demi, (l + .45) / f); }
+    let demi = 0; for (const q of compagnons()) { const X = q.x - P.x, Z = q.z - P.z, f = -X * Math.sin(lacet) - Z * Math.cos(lacet), l = Math.abs(X * Math.cos(lacet) - Z * Math.sin(lacet)); if (f > .8) demi = Math.max(demi, (l + .45) / f); }
     const e = camera.aspect < 1, but = 2 * Math.atan(Math.min(Math.max(demi / camera.aspect, Math.tan((e ? 80 : 68) * Math.PI / 360)), Math.tan((e ? 100 : 80) * Math.PI / 360))) * 180 / Math.PI;
     camera.fov = amorti(camera.fov, but, 3, dt); camera.updateProjectionMatrix();
   }
-  if (!vueAuto && etat === 'jeu' && joueur.vitesse > .3 && performance.now() - regardLibre > 1200) { // en marchant, le regard ne laisse pas sortir la personne de l'image
+  if (!vueAuto && etat === 'jeu' && moi.vitesse > .3 && performance.now() - regardLibre > 1200) { // en marchant, le regard ne laisse pas sortir la personne de l'image
     const h = approche = enVueDevant(lacet); if (h) { const e = angle(versPersonne(h) - lacet), m = Math.min(.3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .5); if (Math.abs(e) > m) lacet = angle(lacet + (e - Math.sign(e) * m) * (1 - Math.exp(-3 * dt))); }
   }
   if (vueAuto) {
     lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
     if (!enCours && Math.abs(vueAuto.tangage - tangage) < .01) vueAuto = null;
   }
-  const pas = Math.sin(joueur.m.userData.phase * 2) * .018 * Math.min(1, joueur.vitesse / 2);
-  camera.position.set(P.x - Math.sin(lacet) * .1, P.y + 1.68 + pas, P.z - Math.cos(lacet) * .1); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = false;
+  const pas = Math.sin(moi.m.userData.phase * 2) * .018 * Math.min(1, moi.vitesse / 2);
+  camera.position.set(P.x - Math.sin(lacet) * .1, P.y + 1.68 + pas, P.z - Math.cos(lacet) * .1); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); moi.m.visible = false;
 }
-/** Personne pas encore contrôlée vers laquelle le joueur s'avance : la caméra la garde en vue. cap : direction de la marche. */
+/** Personne pas encore contrôlée vers laquelle le moi s'avance : la caméra la garde en vue. cap : direction de la marche. */
 const VUE_APPROCHE = 16;
 function enVueDevant(cap) {
   let mieux = Infinity, qui = null;
   for (const h of gens) {
-    if (h.fait || h.statut) continue; const d = Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z), e = Math.abs(angle(versPersonne(h) - cap)); if (d > VUE_APPROCHE || d < .8 || e > (h === approche ? 1.6 : .75)) continue; // celle qu'on suit déjà est gardée plus longtemps
+    if (h.fait || h.statut) continue; const d = Math.hypot(h.x - moi.p.x, h.z - moi.p.z), e = Math.abs(angle(versPersonne(h) - cap)); if (d > VUE_APPROCHE || d < .8 || e > (h === approche ? 1.6 : .75)) continue; // celle qu'on suit déjà est gardée plus longtemps
     const note = d * (.3 + e * 2) * (h === approche ? .6 : 1); if (note < mieux) { mieux = note; qui = h; }
   }
   return qui;
 }
-const versPersonne = h => Math.atan2(joueur.p.x - h.x, joueur.p.z - h.z);
+const versPersonne = h => Math.atan2(moi.p.x - h.x, moi.p.z - h.z);
 let approche = null, biais = 0, pasImage = 1 / 60; // biais : écart entre la caméra et la direction de la marche
 /** Cap de caméra le plus proche de cap qui montre la personne sans qu'un gendarme la cache. */
 function capApproche(cap) {
   const h = approche = enVueDevant(cap); if (!h) { biais = amorti(biais, 0, 2.4, pasImage); return cap; }
-  const e = angle(versPersonne(h) - cap), P = joueur.p, force = Math.min(1, (VUE_APPROCHE - Math.hypot(h.x - P.x, h.z - P.z)) / 4), max = Math.min(.36, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .6);
-  const o = { x: P.x, y: 1.8, z: P.z }, corps = [P, ...collegues.map(g => g.avant)], points = [...corps, h]; let mieux = Infinity, but = 0;
+  const e = angle(versPersonne(h) - cap), P = moi.p, force = Math.min(1, (VUE_APPROCHE - Math.hypot(h.x - P.x, h.z - P.z)) / 4), max = Math.min(.36, Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .6);
+  const o = { x: P.x, y: 1.8, z: P.z }, corps = [P, ...compagnons()], points = [...corps, h]; let mieux = Infinity, but = 0;
   for (let i = -8; i <= 8; i++) {
     const ecart = e - i / 8 * max, yaw = cap + ecart, A = axes(yaw, .1), c = ajuster(points, o, yaw, .1, BAS_JEU, cible ? 1.6 : .6), [X, , Z] = position(o, A, c), vx = h.x - X, vz = h.z - Z, D = Math.hypot(vx, vz);
     let cout = Math.abs(ecart) + Math.abs(ecart - biais) * .8 + Math.max(0, c.d - 5) * .1;
@@ -991,10 +1070,11 @@ function capApproche(cap) {
   biais = amorti(biais, but * force, 2.4, pasImage); return cap + but * force;
 }
 function cadrer(dt, t) { pasImage = dt; placerCamera(dt, t); grosPlan(dt); }
+const foyer = { p: null, x: 0, z: 0 };
 function placerCamera(dt, t) {
   mainsVue.visible = parLesYeux() && !!arme && etat !== 'menu';
   if (!parLesYeux() || etat === 'menu') { const c = champBase(); if (camera.fov !== c) { camera.fov = c; camera.updateProjectionMatrix(); } }
-  if (etat === 'menu') { joueur.m.visible = true; // les trois gendarmes de face, à côté du panneau
+  if (etat === 'menu') { joueur.m.visible = collegues[0].m.visible = collegues[1].m.visible = true; // les trois gendarmes de face, à côté du panneau
     const L = innerWidth, H = innerHeight, etroit = L <= 700;
     camera.position.set(joueur.p.x + .5 + Math.sin(t * .25) * .4, 1.75, joueur.p.z - (etroit ? 8.5 : 6.6)); camera.lookAt(joueur.p.x, 1.35, joueur.p.z);
     if (etroit) camera.setViewOffset(L, H, 0, H * .27, L, H); else camera.setViewOffset(L, H, -Math.min(430, L * .44) / 2, 0, L, H);
@@ -1007,7 +1087,9 @@ function placerCamera(dt, t) {
     const but = capApproche(derriere); lacet = angle(lacet + Math.max(-max, Math.min(max, angle(but - lacet) * k))); tangage += (.1 - tangage) * k;
     if (Math.abs(angle(but - lacet)) < .01) derriere = null;
   }
-  const qui = enCours ?? cible, P = joueur.p, o = { x: P.x, y: P.y * .7 + 1.8, z: P.z }, points = [P, ...collegues.map(g => g.avant)]; if (qui) points.push(qui); else if (approche && !approche.fait && etat === 'jeu' && Math.abs(angle(versPersonne(approche) - lacet)) < .5) points.push(approche);
+  const qui = enCours ?? cible, P = enCours ? joueur.p : moi.p; // pendant un contrôle, la vue générale est centrée sur le chef
+  if (P !== foyer.p) { if (foyer.p && seconde()) { foyer.x += foyer.p.x - P.x; foyer.z += foyer.p.z - P.z; } foyer.p = P; } foyer.x = amorti(foyer.x, 0, 7, dt); foyer.z = amorti(foyer.z, 0, 7, dt);
+  const o = { x: P.x + foyer.x, y: P.y * .7 + 1.8, z: P.z + foyer.z }, points = enCours ? equipe() : [P, ...compagnons()]; if (qui) points.push(qui); else if (approche && !approche.fait && etat === 'jeu' && Math.abs(angle(versPersonne(approche) - lacet)) < .5) points.push(approche);
   if (vueAuto) {
     if (enCours) vueAuto.tangage = plongee(points, o, vueAuto.lacet); // la hauteur reste la même pendant que les collègues se placent
     const k = 1 - Math.exp(-3.5 * dt); lacet = angle(lacet + angle(vueAuto.lacet - lacet) * k); tangage += (vueAuto.tangage - tangage) * k;
@@ -1016,16 +1098,16 @@ function placerCamera(dt, t) {
   const but = ajuster(points, o, lacet, tangage, enCours ? basUtile() : BAS_JEU, enCours ? 0 : qui ? 1.6 : .6);
   for (const k of ['x', 'y', 'd']) cadre[k] = amorti(cadre[k], but[k], 4.5, dt);
   const A = axes(lacet, tangage), k = degage(o, A, cadre); recul = k < recul ? k : amorti(recul, k, 5, dt); // la caméra se rapproche si un mur la gêne
-  camera.position.set(...position(o, A, cadre, recul)); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); joueur.m.visible = recul * cadre.d > .9;
+  camera.position.set(...position(o, A, cadre, recul)); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); moi.m.visible = !!enCours && seconde() || recul * cadre.d > .9;
 }
 const repereVoiture = document.createElement('div'); repereVoiture.className = 'bleu'; repereVoiture.append(document.createElement('span')); repereVoiture.hidden = true; $('reperes').append(repereVoiture);
 const parOrdre = [...gens].sort((a, b) => a.ordre - b.ordre), prochain = () => parOrdre.find(h => !h.fait); $('liste').append(...parOrdre.map(h => h.li));
 let tourFleche = 0;
 /** Flèche vers le prochain contrôle, ou vers la voiture de gendarmerie quand un collègue tient quelqu'un. */
 function flecher() {
-  const h = prochain(), tenu = collegues.some(g => g.tient) && patrouille.etat !== 'garee', P = joueur.p; let but = h, nom = h?.lieu;
-  if (tenu) { const [x, z] = patrouille.portiere(P); but = { x, z }; nom = 'Voiture de gendarmerie'; } else if (h?.siege) { const p = placeJoueur(h.siege); but = { x: p.x, z: p.z }; }
-  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? !!aEmbarquer() : cible === h || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
+  const h = prochain(), tenu = collegues.some(g => g.tient) && patrouille.etat !== 'garee', P = moi.p; let but = h, nom = h?.lieu;
+  if (tenu) { const [x, z] = patrouille.portiere(P); but = { x, z }; nom = 'Voiture de gendarmerie'; } else if (attendu()) { but = moi.g.but; nom = 'Ton poste'; } else if (h?.siege) { const p = placeJoueur(h.siege); but = { x: p.x, z: p.z }; }
+  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? !!aEmbarquer() || seconde() && !moi.g.tient && d < 4 : (seconde() ? d < (but === moi.g.but ? .8 : 5) : cible === h) || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
   tourFleche += angle(lacet - Math.atan2(P.x - but.x, P.z - but.z) - tourFleche); // 0 = tout droit, positif = à droite
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
@@ -1034,10 +1116,10 @@ function afficher() {
   for (const h of gens) {
     V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
     r.hidden = h !== suivant || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
-    if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - joueur.p.x, h.z - joueur.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
+    if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - moi.p.x, h.z - moi.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
   }
   { const r = repereVoiture; r.hidden = etat !== 'jeu' || !collegues.some(g => g.tient) || !!aEmbarquer(); if (!r.hidden) { V.set(patrouille.x, 2.2, patrouille.z).project(camera); r.hidden = V.z > 1 || Math.abs(V.x) > 1; }
-    if (!r.hidden) { r.firstChild.textContent = 'Voiture : ' + Math.round(Math.hypot(patrouille.x - joueur.p.x, patrouille.z - joueur.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; } }
+    if (!r.hidden) { r.firstChild.textContent = 'Voiture : ' + Math.round(Math.hypot(patrouille.x - moi.p.x, patrouille.z - moi.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; } }
   const x = $('plan').getContext('2d'), k = 340 / 108, X = a => (a + 54) * k, Z = a => (a + 54) * k;
   x.fillStyle = '#7fb562'; x.fillRect(0, 0, 340, 340); x.fillStyle = '#e3cfae'; x.fillRect(X(-19), Z(-19), 38 * k, 38 * k);
   x.fillStyle = '#d9d2c4'; x.fillRect(X(-3), Z(19), 6 * k, 11 * k); x.fillStyle = '#565b66'; x.fillRect(0, Z(31.5), 340, 9 * k);
@@ -1046,8 +1128,8 @@ function afficher() {
   { x.save(); x.translate(X(depart.x), Z(depart.z)); x.rotate(-depart.cap); x.fillStyle = '#4a8f6a'; x.fillRect(-.95 * k, -2.4 * k, 1.9 * k, 4.8 * k); x.restore(); }
   for (const h of [...gens].sort((a, b) => (a === suivant) - (b === suivant))) if (!emmene(h) || h.statut === 'part') point(h.x, h.z, h === suivant ? 13 : 8, h.fait ? '#5b9fce' : h === suivant ? '#e3323f' : '#f0a3a8');
   { const P = patrouille; x.save(); x.translate(X(P.x), Z(P.z)); x.rotate(-P.cap); x.fillStyle = '#1c3c86'; x.fillRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.lineWidth = 2; x.strokeStyle = '#fff'; x.strokeRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.restore(); }
-  for (const g of collegues) point(g.avant.x, g.avant.z, 5, '#2f6fd6');
-  x.save(); x.translate(X(joueur.p.x), Z(joueur.p.z)); x.rotate(-joueur.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
+  for (const p of equipe()) if (p !== moi.p) point(p.x, p.z, 5, '#2f6fd6');
+  x.save(); x.translate(X(moi.p.x), Z(moi.p.z)); x.rotate(-moi.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
 }
 let finesse = 1, lent = 0; // la résolution baisse toute seule sur les appareils modestes
 const champBase = () => camera.aspect < 1 ? 74 : 62;
@@ -1059,18 +1141,19 @@ function image(ms) {
   const dt = Math.min(.05, Math.max(.001, (ms - avant) / 1000)), t = ms / 1000; avant = ms;
   lent = dt > .034 ? lent + 1 : Math.max(0, lent - 1); if (lent > 45 && finesse > .55) { finesse *= .85; lent = 0; taille(); }
   bouger(dt, t); vivre(dt, t); cadrer(dt, t);
-  const p = joueur.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x, 0, p.z).addScaledVector(jouable() ? SOLEIL : SOLEIL_MENU, 82); temps.value = t;
+  const p = moi.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x, 0, p.z).addScaledVector(jouable() ? SOLEIL : SOLEIL_MENU, 82); temps.value = t;
   ciel.position.copy(camera.position); camera.updateMatrixWorld(); if (jouable()) afficher();
   rendu.render(scene, camera); requestAnimationFrame(image);
 }
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: jouable(), mode, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: jouable(), mode, role, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
+  let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } choisirRole(qui);
   if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => { g.fait = !!d.faits?.[i]; if (g.fait && !g.siege) { g.statut = 'parti'; g.m.visible = false; g.o.x = g.o.z = 1e4; } }); if (fini('voiture')) depart.disparaitre(); majObjectifs(); commencer(d.mode); }
   let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
   $('charge').hidden = true; $('facile').disabled = $('difficile').disabled = false; requestAnimationFrame(image);
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };

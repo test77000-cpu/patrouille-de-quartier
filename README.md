@@ -17,6 +17,16 @@ Puis ouvrir http://localhost:8000
 - **Mode facile** : les autres gendarmes se placent automatiquement.
 - **Mode difficile** : les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour sélectionner un gendarme, cliquer sur la carte pour le poser, puis tirer son point blanc pour choisir où il regarde.
 
+## Personnages
+
+Au menu, on choisit son personnage :
+
+- **Chef de patrouille** : il mène la patrouille et pose les questions.
+- **Gendarme en appui** : il surveille la personne contrôlée et passe les menottes.
+- **Gendarme en couverture** : il surveille les alentours, la porte ou l'avant de la voiture.
+
+Dans les deux derniers rôles, le chef est dirigé par l'ordinateur. En mode difficile, il attend que le joueur ait rejoint son poste (anneau jaune) pour commencer le contrôle.
+
 ## Commandes
 
 | Action | Touche |

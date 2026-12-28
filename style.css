@@ -82,7 +82,7 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #tirer,#interpeller{position:fixed;left:50%;bottom:15%;translate:-50% 0;white-space:nowrap}#tirer{bottom:calc(15% - 58px);background:#f2c418;color:#14181f}#tirer:hover{background:#ffd84a}#tirer kbd{background:#14181f;color:#fff}
 #hud.controle #armement{top:16px}#hud.controle #armes{top:68px}#hud.controle #tirer{bottom:auto;top:16px}
 #viseur{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0f1d4599;pointer-events:none}#viseur.pret{background:#f2c418}
-#choix-vue{display:grid;grid-template-columns:1fr 1fr;gap:8px}#choix-vue button{min-height:44px;padding:8px;font-size:17px;justify-content:center;background:none;border:2px solid #26407f}#choix-vue button:hover{background:#26407f}#choix-vue button[aria-pressed=true]{background:#fff;border-color:#fff;color:var(--nuit)}
+#choix-vue,#choix-role{display:grid;grid-template-columns:1fr 1fr;gap:8px}#choix-role{grid-template-columns:repeat(3,1fr)}#choix-role :is(h2,p){grid-column:1/-1}#choix-role h2{font:700 20px/1.1 var(--t)}#choix-role p{font-size:15px;line-height:1.35;min-height:2.7em}:is(#choix-vue,#choix-role) button{min-height:44px;padding:8px;font-size:17px;justify-content:center;background:none;border:2px solid #26407f}:is(#choix-vue,#choix-role) button:hover{background:#26407f}:is(#choix-vue,#choix-role) button[aria-pressed=true]{background:#fff;border-color:#fff;color:var(--nuit)}
 #replacer{position:fixed;left:16px;bottom:16px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#replacer:hover{background:#26407f}
 @media(pointer:coarse){
  .clavier,#action kbd,#rendre kbd,#aide{display:none}.tactile{display:block}
@@ -109,3 +109,4 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #fleche p{margin-top:-4px;font:700 20px/1.2 var(--t);color:#fff;background:var(--nuit);border-radius:8px;padding:5px 12px;white-space:nowrap;display:inline-block}
 @media(max-width:700px){#fleche{top:168px;left:16px;translate:none}#fleche svg{width:92px;height:110px}#fleche p{font-size:17px}}
 @media(max-height:480px){#fleche{top:4px}#fleche svg{width:70px;height:84px}#fleche p{font-size:15px;padding:3px 9px}}
+@media(min-width:701px) and (max-height:900px){#menu{padding-block:16px;gap:11px}#menu h1{font-size:34px}#menu .mode{padding:9px 14px}#menu .mode strong{font-size:21px}#menu .mode span{margin-top:2px;font-size:14px;line-height:1.3}#menu>p{font-size:15px;line-height:1.35}#choix-role p{font-size:14px}}
