@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Patrouille de quartier</title>
-<meta name="claude:search" content="Jeu 3D à la troisième ou à la première personne, vue de type Fortnite. Le joueur choisit son personnage dans une patrouille de trois gendarmes : chef de patrouille, gendarme en appui ou gendarme en couverture. Il parcourt un quartier d'immeubles et contrôle deux habitants ainsi que le conducteur et le passager d'une voiture. Il choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. En mode difficile, il place aussi ses collègues sur une carte vue du haut. Personnages et décor réalistes, modélisés dans Blender.">
+<meta name="claude:search" content="Jeu 3D à la troisième ou à la première personne, vue de type Fortnite. Le joueur choisit son personnage dans une patrouille de trois gendarmes : chef de patrouille, gendarme en appui ou gendarme en couverture. Il parcourt un quartier d'immeubles et contrôle deux habitants ainsi que le conducteur et le passager d'une voiture. Il choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. En mode difficile, il place aussi les trois gendarmes sur une carte vue du haut. Personnages et décor réalistes, modélisés dans Blender.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -50,12 +50,13 @@
 <div id="placement" role="dialog" aria-labelledby="p-titre" hidden>
   <h2 id="p-titre">Où places-tu les gendarmes ?</h2>
   <p id="p-aide"></p>
-  <svg id="p-carte" viewBox="0 0 26 26" role="img" aria-label="Carte vue du haut, centrée sur le contrôle"></svg>
   <div id="p-choix">
+    <button id="p-chef"><b>C</b><span></span></button>
     <button id="p-gauche"><b>G</b><span></span></button>
     <button id="p-droite"><b>D</b><span></span></button>
     <button id="p-valider" disabled>Valider</button>
   </div>
+  <svg id="p-carte" viewBox="0 0 26 26" role="img" aria-label="Carte vue du haut, centrée sur le contrôle"></svg>
 </div>
 
 <div id="erreur" role="alertdialog" aria-labelledby="e-titre" aria-describedby="e-texte" hidden>
@@ -68,13 +69,13 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.11</p>
+  <p id="version">Version 2.12</p>
   <p>Suis la flèche : d'abord la personne au milieu de la place, puis la voiture, puis la personne devant le hall.</p>
   <p id="charge">Chargement…</p>
   <div id="choix-role" role="group" aria-labelledby="role-titre"><h2 id="role-titre">Ton personnage</h2><button id="role-chef" aria-pressed="true">Chef de patrouille</button><button id="role-appui" aria-pressed="false">Gendarme en appui</button><button id="role-couverture" aria-pressed="false">Gendarme en couverture</button><p id="role-aide"></p></div>
   <div id="choix-vue" role="group" aria-label="Vue"><button id="vue-3" aria-pressed="true">Vue 3e personne</button><button id="vue-1" aria-pressed="false">Vue 1re personne</button></div>
   <button class="mode" id="facile" disabled><strong>Mode facile</strong><span>Les autres gendarmes se placent automatiquement.</span></button>
-  <button class="mode" id="difficile" disabled><strong>Mode difficile</strong><span>Les autres gendarmes doivent être placés par le chef de patrouille au moment du contrôle.</span></button>
+  <button class="mode" id="difficile" disabled><strong>Mode difficile</strong><span>Avant chaque contrôle, tu places les trois gendarmes sur une carte, chef de patrouille compris.</span></button>
   <ul class="touches clavier">
     <li><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer</li>
     <li><kbd>Souris</kbd> ou <kbd>←</kbd><kbd>→</kbd> regarder</li>

@@ -65,11 +65,8 @@ export function creerMonde(scene) {
   [[-68, -30, 30, 10], [-66, 14, 27, 7], [68, -34, 30, 11], [66, 16, 27, 6]].forEach(([X, Z, l, n], i) => pose(M.creerImmeuble({ l, p: 12, n, mur: '#cfdbe2', accent: '#8596a8', graine: 51 + i, loin: true }), X, Z, X < 0 ? Math.PI / 2 : -Math.PI / 2));
   [[-42, -66, 27, 12], [-4, -72, 36, 9], [36, -68, 27, 13]].forEach(([X, Z, l, n], i) => pose(M.creerImmeuble({ l, p: 12, n, mur: '#cfdbe2', accent: '#8596a8', graine: 71 + i, loin: true }), X, Z));
 
-  // Place
-  for (const [X, Z] of [[-13, -13], [13, -13], [-13, 11], [13, 11]]) { pose(M.creerJardiniere(), X, Z); rect(X, Z, 3, 3, .8); }
-  for (const [X, Z, a] of [[-9.5, -2, Math.PI / 2], [9.5, -2, -Math.PI / 2], [-5, -13, 0], [5, -13, 0]]) { pose(M.creerBanc(), X, Z, a); a ? rect(X, Z, .8, 2.1, .9) : rect(X, Z, 2.1, .8, .9); }
-  for (const [X, Z, a] of [[-17.5, 17.5, 2.35], [17.5, 17.5, -2.35], [-17.5, -17.5, .8], [17.5, -17.5, -.8], [-21, 29.5, 0], [9, 29.5, 0], [34, 29.5, 0]]) { pose(M.creerLampadaire(), X, Z, a); rond(X, Z, .15, 5); }
-  for (const [X, Z] of [[-9.5, .2], [9.5, .2], [-22, 29.6], [3.6, 17.6]]) { pose(M.creerPoubelle(), X, Z); rond(X, Z, .25, .9); }
+  // Pas de mobilier bas sur la place ni sur les allées : à la première personne, on ne le voyait pas et il bloquait la marche.
+  for (const [X, Z, a] of [[-21, 29.5, 0], [9, 29.5, 0], [34, 29.5, 0]]) { pose(M.creerLampadaire(), X, Z, a); rond(X, Z, .15, 5); }
   // Arbres
   for (const [X, Z, e] of [[-9, 24, 1.1], [-15, 26, .9], [10, 24, 1], [15.5, 26.5, 1.15], [-46, 25, 1.2], [-38, 26, 1], [-22, -23, 1], [31, -30, 1.1], [40, -34, 1.3], [46, -26, 1], [-44, -48, 1.2], [-34, -48, 1], [-47, 4, 1.1], [-46, -12, .9], [47, 4, 1.2], [-24, 45.5, 1], [32, 45.5, 1], [4.5, 45.8, .9], [-46, -24, 1.1]]) { pose(M.creerArbre(e), X, Z, X * 3); rond(X, Z, .35, 3); }
   // Terrain de basket et jeux d'enfants
