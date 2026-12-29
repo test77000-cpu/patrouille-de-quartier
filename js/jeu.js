@@ -855,11 +855,12 @@ function confirmer() {
     }
     c.cote = -Math.sign((h.x - c.place.x) * (z - h.z) - (h.z - c.place.z) * (x - h.x)) || 1; // l'autre va du côté laissé libre
   }
-  c.poste = { x, z, cap: regardPoste(h, x, z) }; controle = h; annoncer('Moi', role === 'appui' ? 'Appui en place.' : 'Couverture en place.', 2); bruit(.05, 2600, .12);
+  c.poste = { x, z, cap: regardPoste(h, x, z), siege: h.siege }; controle = h; annoncer('Moi', role === 'appui' ? 'Appui en place.' : 'Couverture en place.', 2); bruit(.05, 2600, .12);
 }
 /** Personne que le joueur approche : le chef vient la contrôler. On la garde tant que le joueur ne s'en éloigne pas. */
 function aControler() {
   const h = conduite.h, d = g => Math.hypot(g.x - moi.p.x, g.z - moi.p.z); if (h && !h.fait && !emmene(h) && d(h) < (h.siege ? 17 : 10)) return h;
+  const q = conduite.poste; if (role === 'couverture' && q?.siege && Math.hypot(q.x - moi.p.x, q.z - moi.p.z) < 1) { const b = membres('voiture').find(g => !g.fait && !emmene(g) && d(g) < 17); if (b) return b; } // l'autre occupant de la voiture suit aussitôt, même si le joueur est posté loin devant
   const v = gens.filter(g => !g.fait && !emmene(g) && d(g) < PORTEE).sort((a, b) => d(a) - d(b))[0]; return v?.siege ? membres('voiture').sort((a, b) => a.ordre - b.ordre).find(g => !g.fait) : v ?? null; // le conducteur d'abord
 }
 /** Chef dirigé par l'ordinateur : il suit le joueur, puis mène le contrôle quand le joueur approche d'une personne. */
@@ -875,8 +876,8 @@ function conduire(dt) {
     c.marche = d > (c.marche ? .12 : .4); return c.marche ? { x, z } : null;
   }
   if (c.h !== h) { // la patrouille s'arrête et attend que le joueur confirme sa place
-    c.h = h; c.conseil = conseiller(h); const deja = role === 'couverture' && h.siege && c.poste && Math.hypot(c.poste.x - m.x, c.poste.z - m.z) < .5; // même poste pour le conducteur et le passager
-    if (deja) { c.place = placeJoueur(h.siege); controle = h; } else { c.poste = c.place = null; annoncer('Vous', role === 'appui' ? 'Place-toi en appui et arrête-toi. On attend ta confirmation.' : 'Place-toi en couverture et arrête-toi. On attend ta confirmation.', 4.5); }
+    c.h = h; c.conseil = conseiller(h); const deja = role === 'couverture' && h.siege && c.poste && Math.hypot(c.poste.x - m.x, c.poste.z - m.z) < 1; // même poste pour le conducteur et le passager
+    if (deja) { c.place = placeJoueur(h.siege); controle = h; annoncer('Vous', 'Au passager maintenant. Reste en couverture, ne bouge pas.', 3); } else { c.poste = c.place = null; annoncer('Vous', role === 'appui' ? 'Place-toi en appui et arrête-toi. On attend ta confirmation.' : 'Place-toi en couverture et arrête-toi. On attend ta confirmation.', 4.5); }
   }
   if (c.poste && Math.hypot(c.poste.x - m.x, c.poste.z - m.z) > 1) c.poste = c.place = null; // il a quitté sa place : à confirmer de nouveau
   if (!c.poste) return null;
@@ -1218,7 +1219,7 @@ let tourFleche = 0;
 function flecher() {
   const h = prochain(), tenu = collegues.some(g => g.tient) && patrouille.etat !== 'garee', P = moi.p; let but = h, nom = h?.lieu;
   if (tenu) { const [x, z] = patrouille.portiere(P); but = { x, z }; nom = 'Voiture de gendarmerie'; } else if (attendu()) { but = conduite.conseil; nom = 'Ton poste'; } else if (h?.siege) { const p = placeJoueur(h.siege); but = { x: p.x, z: p.z }; }
-  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? !!aEmbarquer() : (seconde() ? d < (but === conduite.conseil ? .6 : 5) : cible === h) || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
+  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? !!aEmbarquer() : (seconde() ? !!conduite.poste || d < (but === conduite.conseil ? .6 : 5) : cible === h) || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
   tourFleche += angle(lacet - Math.atan2(P.x - but.x, P.z - but.z) - tourFleche); // 0 = tout droit, positif = à droite
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
