@@ -36,8 +36,7 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Changer de vue (3e ou 1re personne) | V |
 | Armement (PA SIG PRO 2022, Taser, aucune arme) | F, puis 1 à 3 |
 | Tirer au Taser | T ou clic |
-| Sortir le Taser face au couteau (chef ou appui ; en couverture, l'appui s'en charge) | E |
-| Interpeller une personne au sol, puis la faire monter dans la voiture | E |
+| Face au couteau : sortir le Taser, interpeller, faire monter dans la voiture (en appui) ; en donner l'ordre à l'appui (chef) ; automatique en couverture | E |
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
