@@ -179,7 +179,7 @@ function choisirRole(r) {
   for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
   $('facile').lastElementChild.textContent = g ? 'Un anneau jaune te montre où te placer. Arrête-toi, puis confirme que tu es en place.' : 'Les autres gendarmes se placent automatiquement.';
   $('difficile').lastElementChild.textContent = g ? 'Tu choisis ta place sans aide. Arrête-toi, puis confirme que tu es en place.' : 'Avant chaque contrôle, tu places les trois gendarmes sur une carte, chef de patrouille compris.';
-  $('role-aide').textContent = { chef: 'Tu mènes la patrouille et tu poses les questions.', appui: 'Tu surveilles la personne contrôlée et tu passes les menottes. Les deux autres te suivent, et le chef mène les contrôles.', couverture: 'Tu surveilles les alentours, la porte ou l\'avant de la voiture. Les deux autres te suivent, et le chef mène les contrôles.' }[role];
+  $('role-aide').textContent = { chef: 'Tu mènes la patrouille et tu poses les questions.', appui: 'Tu surveilles la personne contrôlée, tu sors le Taser en cas de danger et tu passes les menottes. Les deux autres te suivent, et le chef mène les contrôles.', couverture: 'Tu surveilles les alentours, la porte ou l\'avant de la voiture. Les deux autres te suivent, et le chef mène les contrôles.' }[role];
   try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
 }
 for (const n in ROLES) $('role-' + n).onclick = () => choisirRole(n);
@@ -250,7 +250,7 @@ function choisir(qui, question, options) {
 }
 function agir() {
   if (etat === 'carte') rendreCarte(); else if (etat === 'erreur') fermerErreur?.();
-  else if (passer) passer(); else if (etat === 'jeu' && auSol()) interpeller(); else if (etat === 'jeu' && aEmbarquer()) embarquer(); else if (peutConfirmer()) confirmer(); else if (etat === 'jeu' && cible) { if (!cible.menace) demander(cible); else if (arme === 'taser') tirer(); else prendre('taser'); }
+  else if (passer) passer(); else if (etat === 'jeu' && auSol()) interpeller(); else if (etat === 'jeu' && aEmbarquer()) embarquer(); else if (peutConfirmer()) confirmer(); else if (etat === 'jeu' && cible && !(cible.menace && role === 'couverture')) { if (!cible.menace) demander(cible); else if (arme === 'taser') tirer(); else prendre('taser'); }
 }
 let fermerErreur = null;
 function erreur(texte) {
@@ -445,9 +445,13 @@ function tirer() {
   if (enCours) { // le contrôle est interrompu
     jeton++; if (zoom) zoom.t = Math.max(zoom.t, FONDU + GROS_PLAN); passer = null; repondre = null; $('choix').replaceChildren(); petite.visible = false; vol = null; h.tend = false; marcheAuto = null; enCours = null; etat = 'jeu'; quitterVueGenerale(.25);
   }
-  fermerArmes(); dire(); recharge = 2.5; decharge = { h, t: 0 };
+  fermerArmes(); dire(); recharge = 2.5; toucher(h, moi.p, null);
+}
+/** La personne h est touchée par le Taser tenu par le gendarme placé en p ; taser : celui d'un collègue, ou null pour le joueur. */
+function toucher(h, p, taser) {
+  decharge = { h, t: 0, taser };
   // La personne tombe en travers, du côté où il y a la place, sans toucher les collègues.
-  const a = Math.atan2(moi.p.x - h.x, moi.p.z - h.z); let place = -Infinity;
+  const a = Math.atan2(p.x - h.x, p.z - h.z); let place = -Infinity;
   for (const e of [1.4, -1.4, 1, -1, 2, -2, 2.6, -2.6, .3]) {
     const u = Math.sin(a + e), v = Math.cos(a + e); let note = -Math.abs(Math.abs(e) - 1.4);
     for (const l of [.6, 1.1, 1.7]) { const x = h.x + u * l, z = h.z + v * l; h.o.r = 0; if (!libre(x, z, .25)) note -= 5; h.o.r = .35; for (const g of [...collegues.map(c => c.avant), joueur.p]) if (Math.hypot(g.x - x, g.z - z) < .7) note -= 2; }
@@ -473,19 +477,41 @@ function suivreTir(dt, t) {
   eclair.intensity = decharge ? .1 + .25 * Math.random() : 0;
   for (const f of fils) {
     f.visible = !!decharge; if (!decharge) continue;
-    const a = parLesYeux() ? enVue.taser : enMain.taser; a.updateWorldMatrix(true, false); a.localToWorld(V.set(f.userData.cote * .01, .05, .115));
+    const a = decharge.taser ?? (parLesYeux() ? enVue.taser : enMain.taser); a.updateWorldMatrix(true, false); a.localToWorld(V.set(f.userData.cote * .01, .05, .115));
     ventre(decharge.h, W, f.userData.cote * .05); eclair.position.copy(W);
     const L = V.distanceTo(W); f.position.copy(V).add(W).multiplyScalar(.5); f.scale.set(1, L, 1); f.quaternion.setFromUnitVectors(HAUT, W.sub(V).normalize());
   }
 }
 const HAUT = new THREE.Vector3(0, 1, 0);
+const versLeVentre = (h, p) => Math.atan2(1.42 - (h.statut ? .3 : VENTRE), Math.hypot(h.x - p.x, h.z - p.z));
+/** Bras tenant une arme. k : 1 = arme sortie ; m : 1 = en joue ; bas : inclinaison vers le ventre. */
+function poserArme(o, k, m, bas) {
+  if (k <= .01) { o.coudeD.rotation.z = o.coudeG.rotation.z = 0; return; }
+  const mix = (n, x, z = 0) => { const q = o[n].rotation; q.x += (x - q.x) * k; q.z += (z - q.z) * k; };
+  mix('brasD', -.41 - .71 * m + bas * m, .28 - .09 * m); mix('coudeD', -.47 - .03 * m, .09 + .16 * m); mix('brasG', -.6 - .68 * m + bas * m, -.33 + .14 * m); mix('coudeG', -.13 - .06 * m, -.12 - .25 * m);
+}
+/* Quand le joueur est en couverture, c'est l'appui qui sort le Taser face au couteau : il vise, puis tire. */
+const riposte = { taser: null, t: 0, h: null };
+function riposter(g, dt) {
+  if (g === moi.g || g.cote !== ROLES.appui) { if (g.taser) { g.taser.visible = false; g.arme = 0; } return; }
+  const R = riposte, h = role === 'couverture' && gens.find(q => q.menace && (!q.statut || q.statut === 'sol') && Math.hypot(q.x - g.avant.x, q.z - g.avant.z) < 12);
+  if (h && !h.statut && etat === 'jeu') {
+    if (R.h !== h) { R.h = h; R.t = 0; } const avant = R.t; R.t += dt;
+    if (avant < .5 && R.t >= .5) { if (!g.taser) { const a = g.taser = creerEquipement('taser'); a.rotation.x = Math.PI / 2; a.position.set(.028, -.005, .012); g.m.userData.os.mainD.add(a); } bruit(.05, 2600, .12); dire('Gendarme', 'Taser ! Lâchez ce couteau !'); }
+    const d = Math.hypot(h.x - g.avant.x, h.z - g.avant.z), droit = Math.abs(angle(Math.atan2(h.x - g.avant.x, h.z - g.avant.z) - g.cap)) < .15;
+    if (R.t > 2.6 && droit && d < PORTEE_TASER && !obstacles.some(o => o.mur && coupe(o, g.avant.x, g.avant.z, h.x, h.z))) { dire(); toucher(h, g.avant, g.taser); }
+  }
+  const sorti = !!h && !!g.taser && (h.statut === 'sol' || R.t > .5) && !(g.mission || g.tient || g.aGenoux);
+  if (g.taser) g.taser.visible = sorti; g.arme = amorti(g.arme ?? 0, sorti ? 1 : 0, 9, dt); if (h) g.bas = versLeVentre(h, g.avant);
+  if (g.arme > .01) poserArme(g.m.userData.os, g.arme, g.arme, g.bas ?? 0); else g.m.userData.os.coudeG.rotation.z = 0;
+}
 /** Bras du joueur : arme basse en marchant, en joue face à quelqu'un. */
 function tenirArme(dt, marche) {
   const o = moi.m.userData.os, face = arme && !marche && (enCours ?? cible ?? enFace() ?? auSol()); mire = amorti(mire, face && !face.siege ? 1 : 0, 7, dt);
   const pris = moi.g && (moi.g.mission || moi.g.tient || moi.g.aGenoux); if (arme) enMain[arme].visible = !pris; // mains occupées : arme rangée
-  moi.arme = amorti(moi.arme ?? 0, arme && !pris ? 1 : 0, 9, dt); const k = moi.arme, m = mire, mix = (n, x, z = 0) => { const q = o[n].rotation; q.x += (x - q.x) * k; q.z += (z - q.z) * k; };
-  const vise = face && !face.siege ? Math.atan2(1.42 - (face.statut ? .3 : VENTRE), Math.hypot(face.x - moi.p.x, face.z - moi.p.z)) : 0, bas = moi.vise = amorti(moi.vise ?? 0, vise, 7, dt); // canon incliné vers le ventre
-  if (k > .01) { mix('brasD', -.41 - .71 * m + bas * m, .28 - .09 * m); mix('coudeD', -.47 - .03 * m, .09 + .16 * m); mix('brasG', -.6 - .68 * m + bas * m, -.33 + .14 * m); mix('coudeG', -.13 - .06 * m, -.12 - .25 * m); } else o.coudeD.rotation.z = o.coudeG.rotation.z = 0;
+  moi.arme = amorti(moi.arme ?? 0, arme && !pris ? 1 : 0, 9, dt); const k = moi.arme, m = mire;
+  const vise = face && !face.siege ? versLeVentre(face, moi.p) : 0, bas = moi.vise = amorti(moi.vise ?? 0, vise, 7, dt); // canon incliné vers le ventre
+  poserArme(o, k, m, bas);
   const b = Math.sin(moi.m.userData.phase) * Math.min(1, moi.vitesse / 2); mainsVue.position.set(.13 - .03 * m + b * .006, -.235 + .04 * m - Math.abs(b) * .008 - (1 - k) * .3, -.5); mainsVue.rotation.x = .14 * (1 - m) + m * Math.max(-.35, Math.min(.35, tangage - bas));
 }
 /** Gestes d'un collègue : à genoux pour menotter, ou main sur les menottes de la personne qu'il tient. */
@@ -1005,12 +1031,13 @@ function bouger(dt, t) {
       { const X = g.avant.x - ax, Z = g.avant.z - az, w = Math.hypot(X, Z) / dt; if (w > .8 && w < 6) cap = Math.atan2(X, Z); } // il regarde où il marche, jamais de pas chassés
       if (g.vitesse < .5) regard = Math.sin(t * .6 + g.cote) * .35;
     }
+    if (role === 'couverture' && g !== moi.g && !g.mission && !g.tient) { const h = enAlerte(); if (h && h.statut !== 'leve') { cap = Math.atan2(h.x - g.avant.x, h.z - g.avant.z); regard = 0; } } // face au couteau, l'appui ne quitte plus la personne des yeux
     if (libreDe) continue; // déjà déplacé et animé par le joueur
     const d = Math.hypot(g.avant.x - ax, g.avant.z - az);
     g.vitesse = amorti(g.vitesse, d < 3 ? d / dt : 0, 10, dt);
     g.m.position.set(g.avant.x, .05, g.avant.z);
     g.cap = (g.cap ?? cap) + angle(cap - (g.cap ?? cap)) * (1 - Math.exp(-(g.mode === 'escorte' ? 8 : 7) * dt)); g.m.rotation.y = g.cap;
-    animer(g.m, g.vitesse < .15 ? 0 : g.vitesse, dt, t); gestes(g, dt);
+    animer(g.m, g.vitesse < .15 ? 0 : g.vitesse, dt, t); gestes(g, dt); riposter(g, dt);
     const T = g.m.userData.os.tete.rotation; T.y = amorti(T.y, regard, 6, dt);
     if (g === moi.g) { moi.cap = angle(g.cap - Math.PI); moi.vitesse = g.vitesse; moi.vx = moi.vz = 0; tenirArme(dt, g.vitesse > .3); }
   }
@@ -1049,7 +1076,7 @@ function vivre(dt, t) {
   { const sol = etat === 'jeu' && auSol(), v = sol || etat === 'jeu' && aEmbarquer(); $('interpeller').hidden = !v; if (v) { cible = null; $('interpeller').lastElementChild.textContent = sol ? 'Interpeller' : 'Faire monter dans la voiture'; } }
   patrouille.avancer(dt, t, [joueur.p, ...collegues.map(g => g.avant), ...gens.filter(h => !h.siege && h.statut !== 'assis')]);
   { const etait = depart.etat; depart.avancer(dt, [joueur.p, ...collegues.map(g => g.avant), ...gens.filter(h => !h.siege && h.statut !== 'parti'), { x: patrouille.x, z: patrouille.z }]); if (etait !== 'garee') for (const h of membres('voiture')) { h.x = depart.x + Math.cos(depart.cap) * h.siege * .4; h.z = depart.z - Math.sin(depart.cap) * h.siege * .4; } }
-  const conf = !cible && peutConfirmer(); $('action').hidden = !conf && (!cible || cible.menace && arme === 'taser'); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
+  const conf = !cible && peutConfirmer(); $('action').hidden = !conf && (!cible || cible.menace && (arme === 'taser' || role === 'couverture')); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
   if (cible) $('action').lastElementChild.textContent = cible.menace ? 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
   for (const m of marques) m.visible = jouable() && !seconde() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
   { const b = conduite.conseil, v = etat === 'menu' ? moi.p : attendu() ? b : null; anneau.visible = !!v; if (v) { anneau.position.set(v.x, .08, v.z); anneau.rotation.y = etat === 'menu' ? Math.PI : b.cap; anneau.scale.setScalar(etat === 'menu' ? 1 : 1 + Math.sin(t * 4) * .06); anneau.children[1].visible = etat !== 'menu'; } }
