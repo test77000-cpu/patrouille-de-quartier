@@ -72,10 +72,10 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #p-aide{display:grid;align-content:center;min-height:2.9em;font-size:16px;text-align:center;max-width:62ch}#p-aide.non{color:#ffb3b8;font-weight:600}
 #p-carte{flex:none;width:min(100%,calc(100vh - 215px));min-width:min(100%,260px);aspect-ratio:1;border-radius:10px;border:3px solid #fff;background:#7fb562;touch-action:none;-webkit-tap-highlight-color:#0000;cursor:crosshair}
 #p-carte text{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;text-anchor:middle;paint-order:stroke;stroke-linejoin:round}
-#p-carte .pion{cursor:pointer}#p-carte .poignee{cursor:grab}
+#p-carte .pion{cursor:pointer}#p-carte .champ{cursor:grab}#p-carte.tire,#p-carte.tire *{cursor:grabbing}
 #p-choix{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 #p-choix button{font-size:18px;padding:8px 14px;gap:9px;background:#26407f;border:3px solid #0000}#p-choix button[aria-pressed=true]{border-color:#f2c418}
-#p-choix b{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff}
+#p-choix b{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff;font-size:14px}
 #p-chef b{background:#c96a00}#p-gauche b{background:#2f6fd6}#p-droite b{background:#7a3fc4}
 #p-choix #p-valider{background:var(--rouge);min-width:120px}#p-choix #p-valider:disabled{background:#5a668c;cursor:not-allowed}
 #vue-jeu{position:fixed;right:16px;top:248px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#vue-jeu:hover{background:#26407f}
@@ -115,3 +115,4 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 @media(max-width:700px){#p-choix{display:grid;grid-template-columns:1fr 1fr;width:100%}#p-choix button{justify-content:center;font-size:16px;line-height:1.1;padding:7px 8px;gap:7px;min-height:50px}}
 @media(hover:none){#objectifs kbd{display:none}#objectifs button{min-height:40px}}
 @media(max-width:700px){#fleche{top:262px}#objectifs button{font-size:15px;padding-right:4px}}
+@media(hover:hover){#replacer{bottom:54px}}

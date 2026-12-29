@@ -15,7 +15,7 @@ Puis ouvrir http://localhost:8000
 ## Modes
 
 - **Mode facile** : les autres gendarmes se placent automatiquement.
-- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour sélectionner un gendarme, cliquer sur la carte pour le poser (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire), puis tirer son point blanc pour choisir où il regarde. Le chef se place à moins de 5 m de la personne.
+- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour sélectionner un gendarme, cliquer sur la carte pour le poser (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture, un demi-cercle, se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
 
 ## Personnages
 
