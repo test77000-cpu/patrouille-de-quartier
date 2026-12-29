@@ -16,7 +16,7 @@ export const VOITURE = { x: 21.4, z: -10, angle: Math.PI };
 /** ordre : ordre conseillé des contrôles (liste et flèche).
  * siege : +1 = conducteur, -1 = passager (personne assise dans la voiture). */
 export const HABITANTS = [
-  { id: 'immeuble', ordre: 4, couteau: true, lieu: 'Devant le hall', x: -25.4, z: 3.6, angle: Math.PI / 2,
+  { id: 'immeuble', ordre: 4, couteau: true, lieu: "Devant l'immeuble", x: -24.5, z: 9.6 /* à 10 m de l'entrée du bâtiment A et à 3 m du mur */, angle: Math.PI / 2,
     look: { modele: 'immeuble', peau: '#c98f68', cheveux: '#211a18', haut: '#d9653b', bas: '#39424f', chaussures: '#f2f2f2', detail: '#f7ead9', coiffure: 'courts' },
     carte: { nom: 'MARCHAND', prenoms: 'Hugo, Nathan', sexe: 'M', nat: 'FRA', date: '14 03 1998', lieu: 'AMIENS', num: 'JEU000417', exp: '02 09 2031' } },
   { id: 'place', ordre: 1, sortie: 1 /* rentre chez elle, au bâtiment B */, lieu: 'Au milieu de la place', x: 0, z: -2, angle: 0,

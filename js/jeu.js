@@ -1243,7 +1243,7 @@ function placerCamera(dt, t) {
 const repereVoiture = document.createElement('div'); repereVoiture.className = 'bleu'; repereVoiture.append(document.createElement('span')); repereVoiture.hidden = true; $('reperes').append(repereVoiture);
 const parOrdre = [...gens].sort((a, b) => a.ordre - b.ordre), prochain = () => voulu && !voulu.fait && !emmene(voulu) ? voulu : parOrdre.find(h => !h.fait);
 /* ---------- Aller directement à un contrôle : boutons de la liste, ou touches 1 à 4 ---------- */
-const ARRIVEE = { place: [0, 2.8], conducteur: [17.3, -6.4], passager: [25.4, -6.4], immeuble: [-20.7, 4.2] }; // où la patrouille arrive, à moins de 6 m de la personne
+const ARRIVEE = { place: [0, 2.8], conducteur: [17.3, -6.4], passager: [25.4, -6.4], immeuble: [-19.6, 9.6] }; // où la patrouille arrive, à moins de 6 m de la personne
 const peutAller = h => etat === 'jeu' && !h.fait && !emmene(h) && !gens.some(g => g.menace && !g.statut || ['sol', 'leve', 'tenu', 'monte'].includes(g.statut)) && !collegues.some(g => g.tient || g.mission);
 function allerA(h) {
   if (!h || !peutAller(h)) return; const [x, z] = ARRIVEE[h.id], cap = Math.atan2(x - h.x, z - h.z), s = Math.sin(cap), c = Math.cos(cap);
