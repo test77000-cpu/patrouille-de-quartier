@@ -21,7 +21,7 @@
   <canvas id="plan" width="340" height="340" aria-label="Plan du quartier"></canvas>
   <div id="reperes"></div>
   <div id="fleche" hidden><div><svg viewBox="0 0 100 120" aria-hidden="true"><path d="M50 9 91 57H67v53H33V57H9Z"/></svg></div><p></p></div>
-  <p id="aide">Clique dans l'image pour diriger la caméra à la souris</p>
+  <p id="aide">Clique dans l'image pour diriger la caméra à la souris. Touches 1 à 4 : aller à un contrôle</p>
   <button id="action" hidden><kbd>E</kbd><span>Demander la carte d'identité</span></button>
   <div id="dialogue" role="status" hidden><strong></strong><p></p><div id="choix"></div></div>
   <div id="manette"><i></i></div>
@@ -69,8 +69,8 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.13.2</p>
-  <p>Suis la flèche pour contrôler d'abord la personne au milieu de la place, puis la voiture, puis la personne devant le hall.</p>
+  <p id="version">Version 2.14</p>
+  <p>Suis la flèche pour contrôler d'abord la personne au milieu de la place, puis la voiture, puis la personne devant le hall. Tu peux aussi aller directement au contrôle de ton choix avec les boutons de la liste.</p>
   <p id="charge">Chargement…</p>
   <div id="choix-role" role="group" aria-labelledby="role-titre"><h2 id="role-titre">Ton personnage</h2><button id="role-chef" aria-pressed="true">Chef de patrouille</button><button id="role-appui" aria-pressed="false">Gendarme en appui</button><button id="role-couverture" aria-pressed="false">Gendarme en couverture</button><p id="role-aide"></p></div>
   <div id="choix-vue" role="group" aria-label="Vue"><button id="vue-3" aria-pressed="true">Vue 3e personne</button><button id="vue-1" aria-pressed="false">Vue 1re personne</button></div>
@@ -83,7 +83,7 @@
     <li><kbd>F</kbd> armement, <kbd>T</kbd> ou clic tirer au Taser</li>
     <li><kbd>Espace</kbd> sauter</li>
     <li><kbd>E</kbd> parler</li>
-    <li><kbd>1</kbd> à <kbd>4</kbd> répondre</li>
+    <li><kbd>1</kbd> à <kbd>4</kbd> aller directement à un contrôle, répondre</li>
     <li><kbd>M</kbd> couper le son</li>
   </ul>
   <p class="touches tactile">Pouce gauche pour marcher, pouce droit pour regarder.</p>

@@ -132,7 +132,7 @@ addEventListener('keydown', e => {
   touches.add(e.code);
   if (e.code === 'KeyF') { ouvrirArmement(); return; }
   if (e.code === 'KeyT') { tirer(); return; }
-  const chiffre = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (chiffre) { if (!$('armes').hidden) prendre(ARMES[chiffre[1] - 1]); else repondre?.(chiffre[1] - 1); }
+  const chiffre = /^(?:Digit|Numpad)([1-9])$/.exec(e.code); if (chiffre) { if (!$('armes').hidden) prendre(ARMES[chiffre[1] - 1]); else if (repondre) repondre(chiffre[1] - 1); else if (etat === 'jeu') allerA(parOrdre[chiffre[1] - 1]); }
   if (e.code === 'KeyM') basculerSon();
   if (e.code === 'KeyV') changerVue();
   if (e.code === 'KeyR' && etat === 'jeu' && dispositif) ouvrirPlacement(dispositif.groupe);
@@ -221,6 +221,7 @@ $('son').onclick = () => { basculerSon(); $('son').blur(); };
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (jouable()) ouvrirSon(); });
 
 /* ---------- Dialogues ---------- */
+let voulu = null; // personne choisie avec les boutons de la liste
 let cible = null, enCours = null, vol = null, passer = null, repondre = null, fautes = 0;
 let jeton = 0; // change quand un contrôle est interrompu : la suite du dialogue en cours est alors abandonnée
 const suite = p => { const j = jeton; return p.then(v => j === jeton ? v : new Promise(() => {})); };
@@ -861,7 +862,7 @@ function confirmer() {
 function aControler() {
   const h = conduite.h, d = g => Math.hypot(g.x - moi.p.x, g.z - moi.p.z); if (h && !h.fait && !emmene(h) && d(h) < (h.siege ? 17 : 10)) return h;
   const q = conduite.poste; if (role === 'couverture' && q?.siege && Math.hypot(q.x - moi.p.x, q.z - moi.p.z) < 1) { const b = membres('voiture').find(g => !g.fait && !emmene(g) && d(g) < 17); if (b) return b; } // l'autre occupant de la voiture suit aussitôt, même si le joueur est posté loin devant
-  const v = gens.filter(g => !g.fait && !emmene(g) && d(g) < PORTEE).sort((a, b) => d(a) - d(b))[0]; return v?.siege ? membres('voiture').sort((a, b) => a.ordre - b.ordre).find(g => !g.fait) : v ?? null; // le conducteur d'abord
+  const v = gens.filter(g => !g.fait && !emmene(g) && d(g) < PORTEE).sort((a, b) => d(a) - d(b))[0]; return v?.siege ? voulu?.siege && !voulu.fait && !emmene(voulu) ? voulu : membres('voiture').sort((a, b) => a.ordre - b.ordre).find(g => !g.fait) : v ?? null; // le conducteur d'abord
 }
 /** Chef dirigé par l'ordinateur : il suit le joueur, puis mène le contrôle quand le joueur approche d'une personne. */
 function conduire(dt) {
@@ -1213,7 +1214,23 @@ function placerCamera(dt, t) {
   camera.position.set(...position(o, A, cadre, recul)); camera.rotation.set(-tangage, lacet, 0, 'YXZ'); moi.m.visible = !!enCours && seconde() || recul * cadre.d > .9;
 }
 const repereVoiture = document.createElement('div'); repereVoiture.className = 'bleu'; repereVoiture.append(document.createElement('span')); repereVoiture.hidden = true; $('reperes').append(repereVoiture);
-const parOrdre = [...gens].sort((a, b) => a.ordre - b.ordre), prochain = () => parOrdre.find(h => !h.fait); $('liste').append(...parOrdre.map(h => h.li));
+const parOrdre = [...gens].sort((a, b) => a.ordre - b.ordre), prochain = () => voulu && !voulu.fait && !emmene(voulu) ? voulu : parOrdre.find(h => !h.fait);
+/* ---------- Aller directement à un contrôle : boutons de la liste, ou touches 1 à 4 ---------- */
+const ARRIVEE = { place: [0, 2.8], conducteur: [17.3, -6.4], passager: [25.4, -6.4], immeuble: [-20.7, 4.2] }; // où la patrouille arrive, à moins de 6 m de la personne
+const peutAller = h => etat === 'jeu' && !h.fait && !emmene(h) && !gens.some(g => g.menace && !g.statut || ['sol', 'leve', 'tenu', 'monte'].includes(g.statut)) && !collegues.some(g => g.tient || g.mission);
+function allerA(h) {
+  if (!h || !peutAller(h)) return; const [x, z] = ARRIVEE[h.id], cap = Math.atan2(x - h.x, z - h.z), s = Math.sin(cap), c = Math.cos(cap);
+  voulu = h; controle = dispositif = marcheAuto = vueAuto = derriere = null; gene = degagement = 0; $('replacer').hidden = true; dire();
+  conduite = { h: null, conseil: null, poste: null, place: null, cote: 0, attente: .5, passe: 0, bloque: 0, pres: 0 };
+  moi.p.set(x, 0, z); moi.vx = moi.vz = moi.vy = 0; lacet = formation = refCap = joueur.cap = moi.cap = cap; tangage = premiere ? 0 : .1;
+  const la = (l, a) => [x + c * l - s * a, z - s * l - c * a];
+  if (seconde()) { const [X, Z] = la(...placeSuite(moi.g.cote, s, c)); joueur.p.set(X, 0, Z); moi.g.cap = cap + Math.PI; }
+  for (const g of collegues) if (g !== moi.g) { const [l, a] = (seconde() ? placeSuite : placeCollegue)(g.cote, s, c), [X, Z] = la(l, a); g.avant.set(X, 0, Z); g.lat = l; g.av = a; g.mode = 'escorte'; g.cap = cap + Math.PI; }
+}
+parOrdre.forEach((h, i) => {
+  const b = h.bouton = document.createElement('button'), k = document.createElement('kbd'), n = document.createElement('span'); k.textContent = i + 1; n.textContent = h.lieu; b.append(n, k); b.title = 'Aller directement à ce contrôle';
+  b.onclick = () => { b.blur(); allerA(h); }; h.li.replaceChildren(b); $('liste').append(h.li);
+});
 let tourFleche = 0;
 /** Flèche vers le prochain contrôle, ou vers la voiture de gendarmerie quand un collègue tient quelqu'un. */
 function flecher() {
@@ -1224,7 +1241,7 @@ function flecher() {
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
 function afficher() {
-  flecher(); const suivant = prochain();
+  flecher(); const suivant = prochain(); for (const h of gens) { const non = !peutAller(h); if (h.bouton.disabled !== non) h.bouton.disabled = non; }
   for (const h of gens) {
     V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
     r.hidden = h !== suivant || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
@@ -1268,4 +1285,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, allerA, libre, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };

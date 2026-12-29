@@ -41,6 +41,7 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
+| Aller directement à un contrôle (liste en haut à gauche) | 1 à 4 ou clic |
 | Replacer les gendarmes (mode difficile) | R |
 | Couper le son | M |
 
