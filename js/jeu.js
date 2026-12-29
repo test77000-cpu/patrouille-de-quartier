@@ -651,19 +651,24 @@ function ouvrirPlacement(groupe) {
 function conseil(refus) {
   const geste = tactile ? 'Touche' : 'Clique sur',  c = plan.actif, pres = plan.zoom && !plan.zoom.fin, reste = PIONS.filter(k => !plan.postes[k]);
   $('p-aide').classList.toggle('non', !!refus);
-  $('p-aide').textContent = refus ?? (c && pres ? `${geste} l'endroit précis où poser le ${NOMS[c][0].toLowerCase()}.`
+  $('p-aide').textContent = refus ?? (c && pres && plan.postes[c] ? `Le ${NOMS[c][0].toLowerCase()} est posé. ${geste} un autre endroit si tu veux le déplacer.`
+    : c && pres ? `${geste} l'endroit précis où poser le ${NOMS[c][0].toLowerCase()}.`
     : c ? `${geste} la carte à l'endroit où poser le ${NOMS[c][0].toLowerCase()}.`
     : reste.length ? `${geste} le bouton ${reste.map(k => NOMS[k][2]).join(', ').replace(/, (?=\S$)/, ' ou ')} au-dessus de la carte pour sélectionner un gendarme.`
       : `${geste} un pion pour le déplacer. Tire son point blanc pour changer la direction de son regard.`);
 }
-/* Près de la personne, un premier clic agrandit la carte autour de l'endroit visé ; le second pose le gendarme, puis la carte revient à sa taille. */
-const PRES = 6, LOUPE = 8;
+/* Un seul clic pose le gendarme. Près de la personne, la carte s'agrandit aussitôt autour de lui : on peut l'ajuster d'un autre clic, ou ne rien faire, et elle revient seule à sa taille. */
+const PRES = 6, LOUPE = 8, REGARDER = 2500; // REGARDER : millisecondes sans rien toucher avant de réduire la carte
+function retourPrevu() {
+  const p = plan; clearTimeout(p.retour); p.retour = setTimeout(() => { p.retour = null; if (plan === p && p.zoom && !p.zoom.fin) selectionner(null); }, REGARDER);
+}
+function annulerRetour() { clearTimeout(plan.retour); plan.retour = null; }
 function agrandir(x, z) {
   const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], borne = v => Math.max(0, Math.min(TAILLE - LOUPE, v));
   const X = borne((x + h.x) / 2 - plan.cx + TAILLE / 2 - LOUPE / 2), Y = borne((z + h.z) / 2 - plan.cz + TAILLE / 2 - LOUPE / 2); // l'endroit visé et la personne restent visibles
-  plan.zoom = { X, Y, x, z, image: vueDuHaut(plan.cx - TAILLE / 2 + X + LOUPE / 2, plan.cz - TAILLE / 2 + Y + LOUPE / 2, LOUPE) }; conseil(); glisserVue({ x: X, y: Y, t: LOUPE });
+  plan.zoom = { X, Y, x, z, image: vueDuHaut(plan.cx - TAILLE / 2 + X + LOUPE / 2, plan.cz - TAILLE / 2 + Y + LOUPE / 2, LOUPE) }; glisserVue({ x: X, y: Y, t: LOUPE });
 }
-function reduire() { if (!plan.zoom) return; plan.zoom.fin = true; glisserVue({ x: 0, y: 0, t: TAILLE }); }
+function reduire() { if (!plan.zoom) return; annulerRetour(); plan.zoom.fin = true; glisserVue({ x: 0, y: 0, t: TAILLE }); }
 function glisserVue(but) {
   const de = { ...plan.vue }, debut = performance.now(), p = plan; clearTimeout(p.minuteur);
   const pas = () => {
@@ -676,6 +681,7 @@ const cadrerPlan = () => $('p-carte').setAttribute('viewBox', `${plan.vue.x} ${p
 /** Silhouette du pion à poser, à sa taille réelle ; rouge si la place est prise. */
 function viser(x, z) {
   const f = document.getElementById('p-vise'); if (!f || !plan.zoom || !plan.actif) return; const ok = placeLibre(x, z, plan.actif) && !tropLoin(x, z, plan.actif);
+  const q = plan.postes[plan.actif]; f.setAttribute('visibility', q && Math.hypot(q.x - x, q.z - z) < .45 ? 'hidden' : 'visible'); // inutile sur le pion lui-même
   f.setAttribute('transform', `translate(${x - plan.cx + TAILLE / 2} ${z - plan.cz + TAILLE / 2})`); f.setAttribute('stroke', ok ? '#fff' : '#ff4d58');
 }
 const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
@@ -722,15 +728,15 @@ function dessinerPlan() {
 }
 const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-carte').clientLeft, l = $('p-carte').clientWidth; return [plan.cx - TAILLE / 2 + plan.vue.x + (e.clientX - r.left - b) / l * plan.vue.t, plan.cz - TAILLE / 2 + plan.vue.y + (e.clientY - r.top - b) / l * plan.vue.t]; };
 $('p-carte').addEventListener('pointerdown', e => {
-  if (!plan) return; e.preventDefault(); if (plan.minuteur) return; // la carte est en train de s'agrandir ou de se réduire
+  if (!plan) return; e.preventDefault(); if (plan.minuteur && !plan.zoom?.fin) return; // la carte s'agrandit : un double-clic ne déplace pas le pion
   const [x, z] = surPlan(e), pion = e.target.closest?.('[data-pion]')?.dataset.pion, tourne = e.target.dataset?.tourne;
-  // Un pion se sélectionne d'un clic, puis se pose d'un second clic : il ne se fait pas glisser. Seul le point blanc se tire.
+  // On choisit un gendarme, puis un clic sur la carte le pose : il ne se fait pas glisser. Seul le point blanc se tire.
   if (tourne) plan.geste = { cote: +tourne };
   else plan.geste = { pion: +pion || 0, x, z, X: e.clientX, Y: e.clientY };
   try { $('p-carte').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
 });
 $('p-carte').addEventListener('pointermove', e => {
-  if (plan?.zoom && !plan.minuteur) { [plan.zoom.x, plan.zoom.z] = surPlan(e); viser(plan.zoom.x, plan.zoom.z); }
+  if (plan?.zoom && !plan.minuteur) { [plan.zoom.x, plan.zoom.z] = surPlan(e); viser(plan.zoom.x, plan.zoom.z); if (plan.retour) retourPrevu(); }
   const c = plan?.geste?.cote; if (!c) return; const [x, z] = surPlan(e), p = plan.postes[c];
   if (Math.hypot(x - p.x, z - p.z) > .3) { p.cap = Math.atan2(x - p.x, z - p.z); p.tourne = true; dessinerPlan(); }
 });
@@ -738,10 +744,13 @@ $('p-carte').addEventListener('pointercancel', () => { if (plan) plan.geste = nu
 $('p-carte').addEventListener('pointerup', e => {
   const g = plan?.geste; if (!g) return; plan.geste = null;
   if (g.cote || Math.hypot(e.clientX - g.X, e.clientY - g.Y) > 24) return; // orientation, ou doigt qui a glissé
-  if (plan.zoom && plan.actif) { if (poser(plan.actif, g.x, g.z)) { plan.actif = null; conseil(); reduire(); } return; }
+  if (plan.zoom && !plan.zoom.fin && plan.actif) { // déjà agrandie : on ajuste, ou on passe à un autre pion
+    if (g.pion && g.pion !== plan.actif) { selectionner(g.pion); return; }
+    if (g.pion || poser(plan.actif, g.x, g.z)) { conseil(); retourPrevu(); dessinerPlan(); } else annulerRetour(); return;
+  }
   if (g.pion) selectionner(plan.actif === g.pion ? null : g.pion);
   else if (!plan.actif) conseil();
-  else if (Math.min(...membres(plan.groupe).map(h => Math.hypot(h.x - g.x, h.z - g.z))) < PRES) agrandir(g.x, g.z);
+  else if (Math.min(...membres(plan.groupe).map(h => Math.hypot(h.x - g.x, h.z - g.z))) < PRES) { const ok = poser(plan.actif, g.x, g.z); agrandir(g.x, g.z); if (ok) { conseil(); retourPrevu(); } }
   else if (poser(plan.actif, g.x, g.z)) selectionner(null);
 });
 function selectionner(c) { plan.actif = c; if (plan.zoom) reduire(); conseil(); dessinerPlan(); }
@@ -754,6 +763,7 @@ function clavierPlacement(e) {
   const p = plan.postes[plan.actif];
   if (!p) { const h = membres(plan.groupe)[0]; for (let i = 0; i < 48; i++) { const a = i * .4, l = 2 + Math.floor(i / 16) * .8, x = h.x + Math.cos(a) * l, z = h.z + Math.sin(a) * l; if (placeLibre(x, z, plan.actif)) { poser(plan.actif, x, z); break; } } }
   else if (e.shiftKey) { p.cap -= (d[0] || d[1]) * .26; p.tourne = true; } else poser(plan.actif, p.x + d[0] * .4, p.z + d[1] * .4);
+  if (plan.zoom && !plan.zoom.fin) retourPrevu();
   dessinerPlan(); return true;
 }
 function validerPlacement() {
