@@ -77,9 +77,9 @@ function personnage({ peau, haut, manches = haut, bas, chaussures, cheveux, cour
   return g;
 }
 
-/** chef = le joueur (képi) ; sinon collègue (calot). */
+/** chef = le joueur  ; sinon collègue (képi et calot : modèles simples de secours seulement). */
 export function creerGendarme({ peau = '#e2b08e', cheveux = '#3a2a20', chef = false, chignon = false, modele } = {}) {
-  if (B.pret) return B.personnage(modele, .13);
+  if (B.pret) return B.personnage(modele, .17);
   const g = personnage({ peau, cheveux, haut: '#86b7e0', bas: '#16224a', chaussures: '#12131a', courtes: true });
   const { corps, tete, jambeG, jambeD, genouG, genouD } = g.userData.os;
   // Gilet, marquage dorsal, ceinturon
