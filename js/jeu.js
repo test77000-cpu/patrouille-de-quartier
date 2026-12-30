@@ -123,9 +123,16 @@ let etat = 'menu', lacet = 0, tangage = .1;
 let premiere = false, derriere = null, regardLibre = 0; // vue à la première personne ; cap que la caméra doit rejoindre ; instant du dernier regard à la souris
 let vueAuto = null; // angle de caméra choisi au début d'un contrôle ; la souris peut le faire tourner, pas l'annuler
 const touches = new Set(), stick = { x: 0, y: 0 };
-const jouable = () => etat !== 'menu';
+let enPause = false, reprises = []; // menu, réglages ou bilan ouvert pendant la partie : tout s'arrête ; suites de dialogue à relancer
+const enPartie = () => etat !== 'menu', jouable = () => enPartie() && !enPause;
+/** Réglages conservés d'une visite à l'autre. */
+const reglages = { texte: 1, sens: 1, gaucher: false, tuto: false };
+try { Object.assign(reglages, JSON.parse(localStorage.getItem('reglages') ?? '{}')); } catch { /* réglages par défaut */ }
 addEventListener('keydown', e => {
+  if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape' && etat !== 'carte') && enPartie()) { if (ecran) fermerEcran(); else ouvrirMenu(); e.preventDefault(); return; }
+  if (ecran === 'reglages' && e.code === 'Escape') { fermerEcran(); return; }
   if (!jouable()) return;
+  if (e.code === 'Enter' && tuto !== null && !e.target.closest?.('button')) { finirTuto(); return; }
   if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
   if (etat === 'placement' && clavierPlacement(e)) { e.preventDefault(); return; }
   if (e.repeat) return;
@@ -144,7 +151,7 @@ addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur',
 /** Vue par les yeux du chef. Pendant un contrôle, on passe toujours à la vue générale prise d'en haut. */
 const parLesYeux = () => premiere && !enCours;
 const tourner = (dx, dy, k) => {
-  if (!jouable()) return;
+  if (!jouable()) return; k *= reglages.sens; regarde += Math.abs(dx) + Math.abs(dy);
   if (enCours) { if (vueAuto) vueAuto.lacet = angle(vueAuto.lacet - dx * k); return; } // on peut tourner autour de la scène, jamais quitter la vue d'en haut
   vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k));
 };
@@ -160,7 +167,7 @@ $('vue').addEventListener('pointerdown', e => {
   if (document.pointerLockElement) { if (etat === 'carte') rendreCarte(); else if (peutConfirmer()) confirmer(); else tirer(); return; }
   if (e.pointerType === 'mouse') verrouiller();
   try { $('vue').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
-  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, marche: e.pointerType !== 'mouse' && e.clientX < innerWidth * .45 });
+  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, marche: e.pointerType !== 'mouse' && (reglages.gaucher ? e.clientX > innerWidth * .55 : e.clientX < innerWidth * .45) });
 });
 $('vue').addEventListener('pointermove', e => {
   const d = doigts.get(e.pointerId); if (!d || document.pointerLockElement) return;
@@ -171,19 +178,31 @@ $('vue').addEventListener('pointermove', e => {
 for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e => { if (doigts.get(e.pointerId)?.marche) stick.x = stick.y = 0; doigts.delete(e.pointerId); });
 $('action').onclick = () => agir(); $('saut').onclick = () => sauter();
 $('fond-carte').onclick = () => rendreCarte();
-for (const m of ['facile', 'difficile']) $(m).onclick = () => { commencer(m); if (!tactile) verrouiller(); };
 let mode = 'facile';
+function choisirMode(m) {
+  mode = m === 'difficile' ? m : 'facile'; for (const n of ['facile', 'difficile']) $(n).setAttribute('aria-pressed', n === mode);
+  try { localStorage.setItem('mode', mode); } catch { /* choix non conservé */ }
+}
+for (const m of ['facile', 'difficile']) $(m).onclick = () => choisirMode(m);
+$('jouer').onclick = () => { commencer(mode); if (!tactile) verrouiller(); };
+/** Accueil : 1 = le personnage, 2 = le mode, puis Jouer. */
+function etapeMenu(n) { $('etape-1').hidden = n !== 1; $('etape-2').hidden = n !== 2; $('menu').scrollTop = 0; }
+$('retour').onclick = () => { etapeMenu(1); $('role-' + role).focus(); };
+const NOM_ROLE = { chef: 'Chef de patrouille', appui: 'Gendarme en appui', couverture: 'Gendarme en couverture' };
 function choisirRole(r) {
   role = r in ROLES ? r : 'chef'; const g = collegues.find(c => c.cote === ROLES[role]);
   moi = g ? { g, m: g.m, p: g.avant, vy: 0, vitesse: 0, cap: 0 } : joueur; for (const n in enMain) moi.m.userData.os.mainD.add(enMain[n]);
   for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
   $('facile').lastElementChild.textContent = g ? 'Un anneau jaune te montre où te placer. Arrête-toi, puis confirme que tu es en place.' : 'Les autres gendarmes se placent automatiquement.';
   $('difficile').lastElementChild.textContent = g ? 'Tu choisis ta place sans aide. Arrête-toi, puis confirme que tu es en place.' : 'Avant chaque contrôle, tu places les trois gendarmes sur une carte, chef de patrouille compris.';
-  $('role-aide').textContent = { chef: 'Tu mènes la patrouille, tu poses les questions et tu donnes les ordres à l\'appui.', appui: 'Tu surveilles la personne contrôlée, tu sors le Taser en cas de danger et tu passes les menottes. Les deux autres te suivent, et le chef mène les contrôles.', couverture: 'Tu surveilles les alentours, la porte ou l\'avant de la voiture. Les deux autres te suivent, et le chef mène les contrôles.' }[role];
+  $('retour').lastElementChild.textContent = NOM_ROLE[role];
   try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
 }
-for (const n in ROLES) $('role-' + n).onclick = () => choisirRole(n);
-function commencer(m) { mode = m === 'difficile' ? m : 'facile'; etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = false; document.activeElement?.blur(); ouvrirSon(); }
+for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(2); $('jouer').focus(); };
+function commencer(m) {
+  choisirMode(m); etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = $('menu-jeu').hidden = false; $('aide').hidden = !!document.pointerLockElement; document.activeElement?.blur(); ouvrirSon();
+  if (!reglages.tuto) lancerTuto();
+}
 function sauter() { if (etat === 'jeu' && moi.p.y === 0) moi.vy = 5.6; }
 
 /* ---------- Son ---------- */
@@ -207,24 +226,22 @@ function sonErreur() {
     g.gain.setValueAtTime(.16, t); g.gain.setValueAtTime(.16, t + duree - .04); g.gain.linearRampToValueAtTime(0, t + duree); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
   });
 }
-function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); ouvrirSon(); }
+function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); if (enPartie()) ouvrirSon(); }
 /** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
 function changerVue(v = !premiere) {
-  premiere = v; derriere = null; refTouche = ''; if (!enCours) { lacet = jouable() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
-  $('vue-jeu').lastElementChild.textContent = premiere ? 'Vue 3e personne' : 'Vue 1re personne';
+  premiere = v; derriere = null; refTouche = ''; if (!enCours) { lacet = enPartie() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
   $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
   try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
 }
-$('vue-jeu').onclick = () => { changerVue(); $('vue-jeu').blur(); };
 $('vue-1').onclick = () => changerVue(true); $('vue-3').onclick = () => changerVue(false);
-$('son').onclick = () => { basculerSon(); $('son').blur(); };
+$('son').onclick = basculerSon;
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (jouable()) ouvrirSon(); });
 
 /* ---------- Dialogues ---------- */
 let voulu = null; // personne choisie avec les boutons de la liste
-let cible = null, enCours = null, vol = null, passer = null, repondre = null, fautes = 0;
+let cible = null, enCours = null, vol = null, passer = null, repondre = null, fautes = 0, journal = []; // journal : erreurs commises, pour le bilan
 let jeton = 0; // change quand un contrôle est interrompu : la suite du dialogue en cours est alors abandonnée
-const suite = p => { const j = jeton; return p.then(v => j === jeton ? v : new Promise(() => {})); };
+const suite = p => { const j = jeton; return p.then(async v => { while (enPause && j === jeton) await new Promise(r => reprises.push(r)); return j === jeton ? v : new Promise(() => {}); }); };
 const pause = s => suite(new Promise(r => setTimeout(r, s * 1000)));
 const insecable = t => t.replace(/ ([:;?!])/g, '\u00a0$1');
 function dire(qui, texte) { if (qui === 'Vous' && seconde()) qui = 'Chef de patrouille'; else if (qui === 'Moi') qui = 'Vous'; $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
@@ -254,7 +271,7 @@ function agir() {
 }
 let fermerErreur = null;
 function erreur(texte) {
-  etat = 'erreur'; fautes++; $('fautes').hidden = false; $('fautes').textContent = `Erreurs : ${fautes}`;
+  etat = 'erreur'; fautes++; journal.push({ h: enCours, texte }); $('fautes').hidden = false; $('fautes').textContent = `Erreurs : ${fautes}`;
   $('e-texte').textContent = insecable(texte); $('erreur').hidden = false; dire(); sonErreur(); if (document.pointerLockElement) document.exitPointerLock(); $('compris').focus();
   return new Promise(r => fermerErreur = () => { fermerErreur = null; $('erreur').hidden = true; etat = 'dialogue'; r(); });
 }
@@ -290,6 +307,7 @@ const petites = { identite: creerPetiteCarte("CARTE D'IDENTITÉ", '#dcecf6'), pe
 for (const k in petites) { petites[k].visible = false; scene.add(petites[k]); }
 let petite = petites.identite;
 async function remettre(h, type) {
+  h.bilan = { identite: "Carte d'identité présentée", permis: 'Permis de conduire présenté', vitale: 'Carte vitale acceptée' }[type];
   petite = petites[type]; h.tend = true; await pause(.5); petite.visible = true; await pause(.9);
   vol = { t: 0, de: petite.position.clone() }; await pause(.5);
   if (seconde()) await pause(1.6); // le chef lit le document qu'il a en main
@@ -304,7 +322,7 @@ async function remettre(h, type) {
 /* ---------- Déroulé d'un contrôle ---------- */
 let marcheAuto = null;
 /** Le joueur marche jusqu'à sa place le long de la voiture, puis se tourne à 60 degrés vers l'occupant. */
-const allerEnPlace = h => suite(new Promise(r => { const fin = () => { clearTimeout(m); marcheAuto = null; r(); }, m = setTimeout(fin, 10000); marcheAuto = { ...(placeChef(h) ?? (h.siege ? placeJoueur(h.siege) : devant(h))), fin }; }));
+const allerEnPlace = h => suite(new Promise(r => { const fin = () => { clearTimeout(m); if (marcheAuto?.fin === fin) marcheAuto = null; r(); }, m = setTimeout(fin, 10000); marcheAuto = { ...(placeChef(h) ?? (h.siege ? placeJoueur(h.siege) : devant(h))), fin }; }));
 /** À pied : le joueur s'approche à FACE mètres de la personne, en ligne droite s'il le peut. */
 function devant(h) {
   const a = Math.atan2(joueur.p.x - h.x, joueur.p.z - h.z);
@@ -343,7 +361,7 @@ async function controlerPassager(h) {
     if (r === 'demande') {
       await erreur("Tu as annoncé un contrôle routier : il vise le conducteur. Il ne permet pas, à lui seul, de demander sa carte d'identité au passager. Pour la demander, il faut un motif de contrôle d'identité.");
       question = 'Alors, ça me concerne ou pas ?';
-    } else if (r === 'non') { await replique('Vous', 'Non, seul le conducteur est concerné.'); return terminer(h, 'Merci de votre patience. Bonne journée !'); }
+    } else if (r === 'non') { h.bilan = 'Non concerné par le contrôle routier'; await replique('Vous', 'Non, seul le conducteur est concerné.'); return terminer(h, 'Merci de votre patience. Bonne journée !'); }
     else motif = await donnerMotif(h, "D'accord. Et pour quel motif ?", false);
   }
   return demanderIdentite(h);
@@ -352,14 +370,12 @@ function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = 
 /** Fin du contrôle : retour derrière le chef, ou à ses yeux (incl : inclinaison du regard). */
 function quitterVueGenerale(incl) { if (premiere) { lacet = moi.cap; tangage = incl; vueAuto = null; } else vueAuto = { lacet, tangage: .1 }; }
 async function terminer(h, texte) {
-  h.fait = true; majObjectifs(); const tous = gens.every(g => g.fait);
+  h.fait = true; majObjectifs();
   if (h.siege) { // la voiture repart quand le conducteur et le passager ont tous les deux été contrôlés
     if (membres('voiture').every(g => g.fait)) depart.partir(joueur.p.x < depart.x ? 1 : -1);
     else texte = h.siege > 0 ? 'Merci, tout est en ordre. On voit votre passager, puis vous pourrez repartir.' : 'Merci. On voit le conducteur, puis vous pourrez repartir.';
   } else if (!h.statut) { h.statut = 'part'; h.avant = { x: h.x, z: h.z }; h.vitesse = 0; h.o.x = h.o.z = 1e4; }
   quitterVueGenerale(0); etat = 'jeu'; enCours = null; dire('Vous', texte); await pause(2.2);
-  if (etat !== 'jeu') return;
-  if (tous) { dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée, vous pouvez rester dans le quartier.'); await pause(4.5); }
   if (etat === 'jeu') dire();
 }
 
@@ -577,7 +593,7 @@ async function interpeller() {
   g.aGenoux = true; await pause(.9); h.passe = true; await pause(.7); h.fers = creerEquipement('menottes'); scene.add(h.fers); for (const d of [0, .07, .14, .4, .47]) bruit(.03, 4200, .7, d); await pause(.9);
   dire(g === moi.g ? 'Moi' : 'Gendarme', h.lame ? 'Menottes passées, couteau récupéré. On relève la personne.' : 'Menottes passées. On relève la personne.'); if (h.lame) h.lame.visible = false; g.aGenoux = false; await pause(.5);
   g.mission = { x: h.x + u * .35, z: h.z + v * .35, cap: h.chute }; await pause(.7); // il passe derrière elle pour la relever
-  h.pied = { x: h.x, z: h.z }; h.gardien = g; h.tLeve = 0; h.statut = 'leve'; g.tient = h; await pause(1.8);
+  h.bilan = h.lame ? 'Couteau : personne interpellée' : 'Personne interpellée après un tir de Taser'; h.pied = { x: h.x, z: h.z }; h.gardien = g; h.tLeve = 0; h.statut = 'leve'; g.tient = h; await pause(1.8);
   h.statut = 'tenu'; h.sol = 0; h.o.x = h.o.z = 1e4; g.mission = null; if (dispositif?.groupe === groupeDe(h)) dispositif = null;
   const fin = terminer(h, role === 'chef' ? 'Interpellation terminée. La voiture arrive.' : 'Interpellation terminée. On conduit la personne à la voiture.');
   const vers = Math.atan2(moi.p.x - patrouille.x, moi.p.z - patrouille.z); if (premiere) lacet = moi.cap = vers; else vueAuto = { lacet: vers, tangage: .1 }; // la caméra montre où est la voiture
@@ -645,23 +661,41 @@ function ouvrirPlacement(groupe) {
   const m = membres(groupe), cx = m.reduce((a, h) => a + h.x, 0) / m.length, cz = m.reduce((a, h) => a + h.z, 0) / m.length;
   etat = 'placement'; touches.clear(); stick.x = stick.y = 0; doigts.clear(); dire();
   const anciens = dispositif?.groupe === groupe ? dispositif.postes : {};
-  plan = { groupe, cx, cz, postes: Object.fromEntries(PIONS.map(k => [k, anciens[k] && { ...anciens[k] }])), actif: null /* gendarme sélectionné */, image: vueDuHaut(cx, cz), vue: { x: 0, y: 0, t: TAILLE } /* partie visible, en mètres */, zoom: null, geste: null, verrou: !!document.pointerLockElement };
-  if (plan.verrou) document.exitPointerLock();
+  plan = { groupe, cx, cz, postes: Object.fromEntries(PIONS.map(k => [k, anciens[k] && { ...anciens[k] }])), actif: null /* gendarme sélectionné */, conseils: null /* placement conseillé, s'il est affiché */, image: vueDuHaut(cx, cz), vue: { x: 0, y: 0, t: TAILLE } /* partie visible, en mètres */, zoom: null, geste: null, verrou: !!document.pointerLockElement };
+  plan.actif = suivantAPlacer(); if (plan.verrou) document.exitPointerLock();
   $('replacer').hidden = true; $('placement').hidden = false; conseil(); dessinerPlan();
 }
+/** Le chef d'abord, puis l'appui, puis la couverture : chacun est sélectionné à son tour. */
+const suivantAPlacer = () => PIONS.find(k => !plan.postes[k]) ?? null;
+/** Placement conseillé : celui du mode facile. À pied, deux dispositions en miroir se valent : on garde la plus proche de celle du joueur. */
+function conseiller3() {
+  const voulus = c => PIONS.reduce((n, k) => n + (plan.postes[k] ? Math.hypot(plan.postes[k].x - c[k].x, plan.postes[k].z - c[k].z) : 0), 0), rendre = (...q) => Object.fromEntries(PIONS.map((k, i) => [k, { x: q[i][0], z: q[i][1], cap: regardDoffice(k, ...q[i]) }]));
+  let choix;
+  if (plan.groupe === 'voiture') {
+    const m = membres('voiture'), reste = m.filter(h => !h.fait).sort((a, b) => a.ordre - b.ordre), s = (reste[0] ?? m[0]).siege, p = placeJoueur(s);
+    const cotes = reste.length === 1 ? [s] : [1, -1]; choix = cotes.map(c => { const q = placeJoueur(c); return rendre([q.x, q.z], surVoiture(c * LE_LONG, -(LE_LONG - .4) / Math.tan(ANGLE) - DERRIERE), surVoiture(0, PARE_CHOCS + DISTANCE_AVANT)); }); if (!plan.postes[CHEF]) return choix.find(c => c[CHEF].x === p.x) ?? choix[0];
+  } else {
+    const h = membres(plan.groupe)[0], c = devant(h), d = Math.hypot(h.x - c.x, h.z - c.z) || 1, fx = (h.x - c.x) / d, fz = (h.z - c.z) / d;
+    const en = (k, l) => { const a = Math.cos(ANGLE), b = Math.sin(ANGLE) * k; let q; for (; l > .9; l -= .1) { q = [h.x + (fx * a - fz * b) * l, h.z + (fz * a + fx * b) * l]; if (libre(...q, .38)) break; } return q; };
+    choix = [-1, 1].map(k => rendre([c.x, c.z], en(k, RAYON), en(-k, RAYON + AVANCEE)));
+  }
+  return choix.sort((a, b) => voulus(a) - voulus(b))[0];
+}
+/** Écart entre chaque gendarme et sa place conseillée. */
+const ecarts = () => PIONS.map(k => `${NOMS[k][0].toLowerCase()} ${Math.hypot(plan.postes[k].x - plan.conseils[k].x, plan.postes[k].z - plan.conseils[k].z).toFixed(1).replace('.', ',')}\u00a0m`).join(', ');
 function conseil(refus) {
   const geste = tactile ? 'Touche' : 'Clique sur',  c = plan.actif, pres = plan.zoom && !plan.zoom.fin, reste = PIONS.filter(k => !plan.postes[k]);
   $('p-aide').classList.toggle('non', !!refus);
-  $('p-aide').textContent = refus ?? (c && pres && plan.postes[c] ? `C'est posé. ${geste} un autre endroit si tu veux déplacer ${NOMS[c][3]}.`
+  $('p-aide').textContent = refus ?? (!c && !reste.length && plan.conseils ? `Écart avec le placement conseillé : ${ecarts()}.` : c && pres && plan.postes[c] ? `C'est posé. ${geste} un autre endroit si tu veux déplacer ${NOMS[c][3]}.`
     : c && pres ? `${geste} l'endroit précis où poser ${NOMS[c][3]}.`
     : c ? `${geste} la carte à l'endroit où poser ${NOMS[c][3]}.`
     : reste.length ? `${geste} le bouton ${reste.map(k => NOMS[k][2]).join(', ').replace(/, (?=\S+$)/, ' ou ')} au-dessus de la carte pour sélectionner un gendarme.`
       : `${geste} un pion pour le déplacer. Fais glisser le champ de la couverture pour le tourner.`);
 }
 /* Un seul clic pose le gendarme. Près de la personne, la carte s'agrandit aussitôt autour de lui : on peut l'ajuster d'un autre clic, ou ne rien faire, et elle revient seule à sa taille. */
-const PRES = 6, LOUPE = 8, REGARDER = 2500; // REGARDER : millisecondes sans rien toucher avant de réduire la carte
+const PRES = 6, LOUPE = 8, REGARDER = 2000; // REGARDER : millisecondes sans rien toucher avant de réduire la carte
 function retourPrevu() {
-  const p = plan; clearTimeout(p.retour); p.retour = setTimeout(() => { p.retour = null; if (plan === p && p.zoom && !p.zoom.fin) selectionner(null); }, REGARDER);
+  const p = plan; clearTimeout(p.retour); p.retour = setTimeout(() => { p.retour = null; if (plan === p && p.zoom && !p.zoom.fin) selectionner(suivantAPlacer()); }, REGARDER);
 }
 function annulerRetour() { clearTimeout(plan.retour); plan.retour = null; }
 function agrandir(x, z) {
@@ -686,7 +720,7 @@ function viser(x, z) {
   f.setAttribute('transform', `translate(${x - plan.cx + TAILLE / 2} ${z - plan.cz + TAILLE / 2})`); f.setAttribute('stroke', ok ? '#fff' : '#ff4d58');
 }
 const placeLibre = (x, z, cote) => Math.abs(x - plan.cx) < TAILLE / 2 - .4 && Math.abs(z - plan.cz) < TAILLE / 2 - .4 && x > LIMITE.x0 && x < LIMITE.x1 && z > LIMITE.z0 && z < LIMITE.z1
-  && libre(x, z, .38) && !(cote !== CHEF && plan.groupe === 'voiture' && [1, -1].some(c => { const p = placeJoueur(c); return Math.hypot(x - p.x, z - p.z) < .8; })) && !PIONS.some(k => k !== cote && plan.postes[k] && Math.hypot(x - plan.postes[k].x, z - plan.postes[k].z) < (plan.groupe === 'voiture' ? .65 : .8));
+  && libre(x, z, .38) && !(cote !== CHEF && plan.groupe === 'voiture' && [1, -1].some(c => { const p = placeJoueur(c); return Math.hypot(x - p.x, z - p.z) < .7; })) && !PIONS.some(k => k !== cote && plan.postes[k] && Math.hypot(x - plan.postes[k].x, z - plan.postes[k].z) < (plan.groupe === 'voiture' ? .65 : .8));
 const tropLoin = (x, z, cote) => cote === CHEF && Math.min(...membres(plan.groupe).map(h => Math.hypot(h.x - x, h.z - z))) > PORTEE_CHEF;
 const versCible = (x, z) => { const h = membres(plan.groupe).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; return Math.atan2(h.x - x, h.z - z); };
 /** Direction donnée d'office. Le chef et l'appui font face à la personne ; la couverture surveille la voiture, la porte à portée ou l'extérieur. */
@@ -726,10 +760,15 @@ function dessinerPlan() {
     h += `${plan.actif === c ? `<circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="none" stroke="#f2c418" stroke-width="${4 * u}" pointer-events="none"/>` : ''}
       <g class="pion" data-pion="${c}"><circle cx="${x}" cy="${y}" r="${R + 5 * u}" fill="#0000"/><circle cx="${x}" cy="${y}" r="${R}" fill="${NOMS[c][1]}" stroke="#fff" stroke-width="${2 * u}"/><text x="${x}" y="${y + 5 * u}" font-size="${14 * u}" fill="#fff">${NOMS[c][2]}</text></g>`;
   }
+  if (plan.conseils) for (const c of PIONS) { // silhouettes en pointillés, à taille réelle : les places conseillées, leur nom à côté
+    const q = plan.conseils[c], x = X(q.x), y = Z(q.z), l = Math.max(.5, 9 * u), cote = x < TAILLE / 2 - .1 ? -1 : 1, dy = c === CHEF ? -5 * u : 11 * u;
+    h += `<g pointer-events="none"><circle cx="${x}" cy="${y}" r="${l}" fill="${NOMS[c][1]}" fill-opacity=".45" stroke="#0f1d45" stroke-width="${5 * u}"/><circle cx="${x}" cy="${y}" r="${l}" fill="none" stroke="#fff" stroke-width="${3 * u}" stroke-dasharray="${5 * u} ${3 * u}"/>${texte(x + cote * (l + 13 * u), y + dy, NOMS[c][2], 14)}</g>`;
+  }
   const e = 5; h += `<path d="M.8 ${TAILLE - .8}h${e}" stroke="#fff" stroke-width="${4 * u}"/>` + texte(.8 + e / 2, TAILLE - 1 - 5 * u, '5 m');
   if (plan.zoom && plan.actif) h += `<g id="p-vise" fill="${NOMS[plan.actif][1]}" fill-opacity=".55" stroke="#fff" stroke-width="${3 * u}" pointer-events="none"><circle r="${R}"/><path d="M${-R * 1.5} 0H${R * 1.5}M0 ${-R * 1.5}V${R * 1.5}" stroke-width="${1.5 * u}"/></g>`;
   $('p-carte').innerHTML = h; if (plan.zoom) viser(plan.zoom.x, plan.zoom.z);
   for (const [id, c] of BOUTONS) { $(id).setAttribute('aria-pressed', plan.actif === c); $(id).lastElementChild.textContent = NOMS[c][0] + (plan.postes[c] ? '' : '\u00a0: à\u00a0placer'); }
+  $('p-conseil').textContent = plan.conseils ? 'Masquer le conseil' : 'Placement conseillé'; $('p-conseil').setAttribute('aria-pressed', !!plan.conseils);
   $('p-valider').disabled = !PIONS.every(k => plan.postes[k]);
 }
 const surPlan = e => { const r = $('p-carte').getBoundingClientRect(), b = $('p-carte').clientLeft, l = $('p-carte').clientWidth; return [plan.cx - TAILLE / 2 + plan.vue.x + (e.clientX - r.left - b) / l * plan.vue.t, plan.cz - TAILLE / 2 + plan.vue.y + (e.clientY - r.top - b) / l * plan.vue.t]; };
@@ -759,10 +798,11 @@ $('p-carte').addEventListener('pointerup', e => {
   if (g.pion) selectionner(plan.actif === g.pion ? null : g.pion);
   else if (!plan.actif) conseil();
   else if (Math.min(...membres(plan.groupe).map(h => Math.hypot(h.x - g.x, h.z - g.z))) < PRES) { const ok = poser(plan.actif, g.x, g.z); agrandir(g.x, g.z); if (ok) { conseil(); retourPrevu(); } }
-  else if (poser(plan.actif, g.x, g.z)) selectionner(null);
+  else if (poser(plan.actif, g.x, g.z)) selectionner(suivantAPlacer());
 });
-function selectionner(c) { plan.actif = c; if (plan.zoom) reduire(); conseil(); dessinerPlan(); }
+function selectionner(c) { plan.actif = c; if (plan.conseils) plan.conseils = conseiller3(); if (plan.zoom) reduire(); conseil(); dessinerPlan(); }
 for (const [id, c] of BOUTONS) $(id).onclick = () => selectionner(c);
+$('p-conseil').onclick = () => { plan.conseils = plan.conseils ? null : conseiller3(); conseil(); dessinerPlan(); };
 /** Au clavier : flèches pour déplacer, Maj + flèches pour tourner la couverture, E pour valider. */
 function clavierPlacement(e) {
   if (e.code === 'KeyE') { if (!e.repeat) validerPlacement(); return true; }
@@ -886,7 +926,8 @@ function ecarter(dt) {
 }
 /* h : personne à contrôler ; conseil : place conseillée au joueur ; poste : place qu'il a confirmée ; place : celle du chef ;
    cote : côté de l'autre gendarme. Tant que poste est vide, le chef et l'autre gendarme attendent sans se placer. */
-let conduite = { h: null, conseil: null, poste: null, place: null, cote: 0, attente: 1.5, passe: 0, bloque: 0, pres: 0 };
+const REPOS = { h: null, conseil: null, poste: null, place: null, cote: 0, attente: 1.5, passe: 0, bloque: 0, pres: 0 };
+let conduite = { ...REPOS };
 /** Affiche une phrase quelques secondes sans bloquer le jeu. */
 function annoncer(qui, texte, duree = 4) { dire(qui, texte); const p = $('dialogue').children[1], vu = p.textContent; pause(duree).then(() => { if (etat === 'jeu' && p.textContent === vu) dire(); }); }
 /** Où le joueur regarde une fois en place : la personne (appui), la porte, la voiture ou l'extérieur (couverture). */
@@ -970,7 +1011,7 @@ function bouger(dt, t) {
   if (etat === 'jeu') {
     const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0;
     x = k('KeyD') - k('KeyA') + stick.x; y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y;
-    const f = (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt; if (f) { lacet = angle(lacet + f); refCap = angle(refCap + f); vueAuto = derriere = null; regardLibre = performance.now(); }
+    const f = (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt; if (f) { lacet = angle(lacet + f); refCap = angle(refCap + f); regarde += Math.abs(f) * 100; vueAuto = derriere = null; regardLibre = performance.now(); }
   }
   if ((x || y) && etat === 'jeu') marcheAuto = null; // le joueur reprend la main
   const n = Math.hypot(x, y), ecart = seconde() && etat === 'jeu' ? ecarter(dt) : null, auto = seconde() ? n < .05 || degagement ? ecart : null : marcheAuto; let resteAuto = 0; if (n > 1) { x /= n; y /= n; }
@@ -1114,13 +1155,13 @@ function vivre(dt, t) {
     }
     presenter(h, o.mainD, dt);
   }
-  appuiAutonome();
+  appuiAutonome(); conclure(dt);
   { const sol = etat === 'jeu' && role !== 'couverture' && auSol(), v = sol || etat === 'jeu' && aEmbarquer(); $('interpeller').hidden = !v; if (v) { cible = null; $('interpeller').lastElementChild.textContent = (role === 'chef' ? 'Ordre à l\'appui : ' : '') + (sol ? role === 'chef' ? 'interpeller' : 'Interpeller' : role === 'chef' ? 'faire monter en voiture' : 'Faire monter dans la voiture'); } }
   patrouille.avancer(dt, t, [joueur.p, ...collegues.map(g => g.avant), ...gens.filter(h => !h.siege && h.statut !== 'assis')]);
   { const etait = depart.etat; depart.avancer(dt, [joueur.p, ...collegues.map(g => g.avant), ...gens.filter(h => !h.siege && h.statut !== 'parti'), { x: patrouille.x, z: patrouille.z }]); if (etait !== 'garee') for (const h of membres('voiture')) { h.x = depart.x + Math.cos(depart.cap) * h.siege * .4; h.z = depart.z - Math.sin(depart.cap) * h.siege * .4; } }
   const conf = !cible && peutConfirmer(); $('action').hidden = !conf && (!cible || cible.menace && (arme === 'taser' || role === 'couverture' || riposte.h === cible)); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
   if (cible) $('action').lastElementChild.textContent = cible.menace ? role === 'chef' ? 'Ordre à l\'appui : Taser' : 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
-  for (const m of marques) m.visible = jouable() && !seconde() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
+  for (const m of marques) m.visible = enPartie() && !seconde() && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
   { const b = conduite.conseil, v = etat === 'menu' ? moi.p : attendu() ? b : null; anneau.visible = !!v; if (v) { anneau.position.set(v.x, .08, v.z); anneau.rotation.y = etat === 'menu' ? Math.PI : b.cap; anneau.scale.setScalar(etat === 'menu' ? 1 : 1 + Math.sin(t * 4) * .06); anneau.children[1].visible = etat !== 'menu'; } }
   // Moteur allumé : vibration, fumée et bruit selon la distance
   voiture.m.position.y = Math.sin(t * 62) * .004; voiture.m.rotation.z = Math.sin(t * 47) * .0015;
@@ -1290,7 +1331,7 @@ const peutAller = h => etat === 'jeu' && !h.fait && !emmene(h) && !gens.some(g =
 function allerA(h) {
   if (!h || !peutAller(h)) return; const [x, z] = ARRIVEE[h.id], cap = Math.atan2(x - h.x, z - h.z), s = Math.sin(cap), c = Math.cos(cap);
   voulu = h; controle = dispositif = marcheAuto = vueAuto = derriere = null; gene = degagement = 0; $('replacer').hidden = true; dire();
-  conduite = { h: null, conseil: null, poste: null, place: null, cote: 0, attente: .5, passe: 0, bloque: 0, pres: 0 };
+  conduite = { ...REPOS, attente: .5 };
   moi.p.set(x, 0, z); moi.vx = moi.vz = moi.vy = 0; lacet = formation = refCap = joueur.cap = moi.cap = cap; tangage = premiere ? 0 : .1;
   const la = (l, a) => [x + c * l - s * a, z - s * l - c * a];
   if (seconde()) { const [X, Z] = la(...placeSuite(moi.g.cote, s, c)); joueur.p.set(X, 0, Z); moi.g.cap = cap + Math.PI; }
@@ -1298,7 +1339,7 @@ function allerA(h) {
 }
 parOrdre.forEach((h, i) => {
   const b = h.bouton = document.createElement('button'), k = document.createElement('kbd'), n = document.createElement('span'); k.textContent = i + 1; n.textContent = h.lieu; b.append(n, k); b.title = 'Aller directement à ce contrôle';
-  b.onclick = () => { b.blur(); allerA(h); }; h.li.replaceChildren(b); $('liste').append(h.li);
+  b.onclick = () => { b.blur(); if (petitEcran()) deplier(false); allerA(h); }; h.li.replaceChildren(b); $('liste').append(h.li);
 });
 let tourFleche = 0;
 /** Flèche vers le prochain contrôle, ou vers la voiture de gendarmerie quand un collègue tient quelqu'un. */
@@ -1310,7 +1351,7 @@ function flecher() {
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
 function afficher() {
-  flecher(); const suivant = prochain(); for (const h of gens) { const non = !peutAller(h); if (h.bouton.disabled !== non) h.bouton.disabled = non; }
+  guider(); flecher(); const suivant = prochain(); for (const h of gens) { const non = !peutAller(h); if (h.bouton.disabled !== non) h.bouton.disabled = non; }
   for (const h of gens) {
     V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
     r.hidden = h !== suivant || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
@@ -1338,20 +1379,129 @@ let avant = performance.now();
 function image(ms) {
   const dt = Math.min(.05, Math.max(.001, (ms - avant) / 1000)), t = ms / 1000; avant = ms;
   lent = dt > .034 ? lent + 1 : Math.max(0, lent - 1); if (lent > 45 && finesse > .55) { finesse *= .85; lent = 0; taille(); }
-  bouger(dt, t); vivre(dt, t); cadrer(dt, t);
-  const p = moi.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x, 0, p.z).addScaledVector(jouable() ? SOLEIL : SOLEIL_MENU, 82); temps.value = t;
+  if (!enPause) { bouger(dt, t); vivre(dt, t); cadrer(dt, t); }
+  const p = moi.p; soleil.target.position.set(p.x, 0, p.z); soleil.position.set(p.x, 0, p.z).addScaledVector(enPartie() ? SOLEIL : SOLEIL_MENU, 82); temps.value = t;
   ciel.position.copy(camera.position); camera.updateMatrixWorld(); if (jouable()) afficher();
   rendu.render(scene, camera); requestAnimationFrame(image);
 }
+/* ---------- Consigne du moment et tutoriel ---------- */
+let regarde = 0, tuto = null, depuis = null; // regarde : de combien le joueur a tourné la caméra ; tuto : étape en cours, null s'il n'y en a pas
+const petitEcran = () => innerWidth <= 700 || innerHeight <= 480;
+function deplier(oui) { $('objectifs').classList.toggle('ferme', !oui); $('objectifs-b').setAttribute('aria-expanded', oui); }
+$('objectifs-b').onclick = () => { deplier($('objectifs').classList.contains('ferme')); $('objectifs-b').blur(); };
+deplier(!petitEcran());
+const approcheFaite = () => !!(cible || enCours || conduite.h || plan || dispositif);
+const TUTO = [ // texte, puis condition pour passer à la suite
+  [() => tactile ? `Pose ton pouce ${reglages.gaucher ? 'droit' : 'gauche'} sur l'écran et fais-le glisser pour avancer.` : 'Avance avec les touches Z, Q, S et D.', () => Math.hypot(moi.p.x - depuis.x, moi.p.z - depuis.z) > 1.5],
+  [() => tactile ? `Fais glisser ton pouce ${reglages.gaucher ? 'gauche' : 'droit'} pour regarder autour de toi.` : document.pointerLockElement ? 'Bouge la souris pour regarder autour de toi.' : "Clique dans l'image, puis bouge la souris pour regarder autour de toi.", () => regarde > 160],
+  [() => "Suis la flèche jusqu'à la personne à contrôler.", approcheFaite],
+  [() => seconde() ? `${mode === 'facile' ? "Va sur l'anneau jaune et arrête-toi" : 'Choisis ta place et arrête-toi'}, puis ${tactile ? 'touche' : 'appuie sur E ou clique sur'} « ${role === 'appui' ? 'Appui' : 'Couverture'} en place ».` : `Approche-toi, puis ${tactile ? 'touche le bouton rouge' : 'appuie sur E'} pour commencer le contrôle.`, () => !!enCours || !!conduite.poste],
+];
+function lancerTuto() { tuto = 0; regarde = 0; depuis = { x: moi.p.x, z: moi.p.z }; }
+function finirTuto() { tuto = null; reglages.tuto = true; garderReglages(); }
+$('passer-tuto').onclick = () => { finirTuto(); $('passer-tuto').blur(); };
+/** Ce que le joueur a à faire maintenant, en une ligne. */
+function consigne() {
+  const chef = role === 'chef', appui = role === 'appui';
+  if (etat === 'interpellation') return 'Interpellation en cours.';
+  if (enCours) return repondre ? 'Choisis ta réponse.' : seconde() ? 'Le chef mène le contrôle : garde ta place.' : zoom ? 'Attention, un couteau !' : 'Contrôle en cours.';
+  if (etat !== 'jeu') return '';
+  const m = gens.find(h => h.menace && !h.statut && Math.hypot(h.x - moi.p.x, h.z - moi.p.z) < 16);
+  if (m) return chef ? riposte.h === m ? "L'appui s'en charge : reste à distance." : cible === m || arme ? "Donne à l'appui l'ordre de sortir le Taser." : 'Personne au couteau : reviens vers elle.' : appui ? arme !== 'taser' ? 'Sors ton Taser.' : enFace() ? 'Tire au Taser.' : recharge ? '' : 'Tourne-toi vers la personne au couteau et approche-toi.' : "L'appui s'occupe du couteau : reste en couverture.";
+  const sol = gens.find(h => h.statut === 'sol'); if (sol) return role === 'couverture' ? "L'appui interpelle la personne : reste en couverture." : !(sol.sol > .95) ? 'La personne tombe.' : !auSol() ? 'Rapproche-toi de la personne au sol.' : chef ? "Donne à l'appui l'ordre d'interpeller." : 'Interpelle la personne au sol.';
+  const g = collegues.find(c => c.tient); if (g) return patrouille.etat !== 'arrivee' ? 'La voiture de gendarmerie arrive.' : chef ? g.route ? "L'appui conduit la personne à la voiture." : "Donne à l'appui l'ordre de la faire monter en voiture." : appui ? aEmbarquer() ? 'Fais monter la personne dans la voiture.' : 'Conduis la personne à la voiture en suivant la flèche.' : "L'appui conduit la personne à la voiture.";
+  if (seconde() && conduite.h) return conduite.poste ? 'Garde ta place : le chef arrive pour le contrôle.' : peutConfirmer() ? 'Confirme que tu es en place.' : `Place-toi en ${role}${mode === 'facile' ? " sur l'anneau jaune" : ''} et arrête-toi.`;
+  if (marcheAuto) return 'Les gendarmes rejoignent leur place.';
+  if (cible) return cible.siege === 1 ? 'Contrôle le conducteur.' : cible.siege === -1 ? 'Contrôle le passager.' : "Demande la carte d'identité.";
+  return prochain() ? "Suis la flèche jusqu'au prochain contrôle." : 'Tous les contrôles sont faits.';
+}
+function guider() {
+  if (tuto !== null) { if (enCours || gens.some(h => h.menace)) tuto = TUTO.length; else while (tuto < TUTO.length && (TUTO[tuto][1]() || tuto < 2 && approcheFaite())) tuto++; if (tuto >= TUTO.length) finirTuto(); }
+  const texte = tuto !== null ? `${tuto + 1}/${TUTO.length}  ${TUTO[tuto][0]()}` : consigne(), q = $('consigne').firstElementChild;
+  if (q.textContent !== texte) q.textContent = texte; $('consigne').hidden = !texte; $('passer-tuto').hidden = tuto === null;
+  if (document.body.dataset.etat !== etat) document.body.dataset.etat = etat;
+}
+
+/* ---------- Écrans : menu de la partie, réglages, bilan ---------- */
+let ecran = null, verrouAvant = false, retourReglages = null;
+/** Ouvre un écran par son nom, ou les ferme tous avec null. Pendant la partie, tout est suspendu tant qu'un écran est ouvert. */
+function montrer(nom) {
+  if (nom && !ecran && enPartie()) { verrouAvant = !!document.pointerLockElement; if (verrouAvant) document.exitPointerLock(); touches.clear(); stick.x = stick.y = 0; doigts.clear(); if (moteurVolume) moteurVolume.gain.value = 0; }
+  ecran = nom; for (const n of ['pause', 'reglages', 'bilan']) $(n).hidden = n !== nom;
+  enPause = !!nom && enPartie(); if (nom) $(nom).querySelector('button').focus({ preventScroll: true }); if (!enPause) { const r = reprises; reprises = []; r.forEach(f => f()); }
+}
+function ouvrirMenu() { if (etat === 'carte' || etat === 'erreur') return; montrer('pause'); }
+function reprendre() { montrer(null); document.activeElement?.blur(); if (verrouAvant && !tactile && etat !== 'placement') verrouiller(); else if (enPartie()) $('aide').hidden = etat !== 'jeu'; }
+function fermerEcran() { if (ecran === 'reglages') { montrer(retourReglages); if (!retourReglages) (enPartie() ? $('vue') : $('ouvrir-reglages')).focus(); } else reprendre(); }
+function ouvrirReglages() { retourReglages = ecran; montrer('reglages'); }
+$('menu-jeu').onclick = ouvrirMenu; $('reprendre').onclick = $('rester').onclick = reprendre;
+$('ouvrir-reglages').onclick = $('pause-reglages').onclick = ouvrirReglages; $('fermer-reglages').onclick = fermerEcran;
+for (const id of ['recommencer', 'rejouer']) $(id).onclick = () => { nouvellePartie(true); if (!tactile) verrouiller(); };
+for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); $('role-' + role).focus(); };
+
+function garderReglages() { try { localStorage.setItem('reglages', JSON.stringify(reglages)); } catch { /* réglages non conservés */ } }
+function appliquerReglages() {
+  document.documentElement.style.setProperty('--texte', reglages.texte); document.body.classList.toggle('gaucher', reglages.gaucher); $('sens').value = reglages.sens;
+  for (const b of $('tailles').querySelectorAll('button')) b.setAttribute('aria-pressed', +b.dataset.v === reglages.texte);
+  $('pouce-g').setAttribute('aria-pressed', !reglages.gaucher); $('pouce-d').setAttribute('aria-pressed', reglages.gaucher);
+}
+const regler = o => { Object.assign(reglages, o); appliquerReglages(); garderReglages(); };
+for (const b of $('tailles').querySelectorAll('button')) b.onclick = () => regler({ texte: +b.dataset.v });
+$('pouce-g').onclick = () => regler({ gaucher: false }); $('pouce-d').onclick = () => regler({ gaucher: true });
+$('sens').oninput = () => regler({ sens: +$('sens').value });
+$('revoir').onclick = () => { reglages.tuto = false; garderReglages(); if (enPartie()) { lancerTuto(); montrer(null); reprendre(); } else fermerEcran(); };
+appliquerReglages();
+
+let duree = 0, finie = 0, bilanVu = false; // secondes de jeu ; secondes depuis la fin du dernier contrôle
+/** Tous les contrôles sont faits et plus personne n'est à conduire à la voiture : message radio, puis bilan. */
+function conclure(dt) {
+  if (enPartie()) duree += dt;
+  if (bilanVu || etat !== 'jeu' || !gens.every(g => g.fait) || gens.some(h => h.statut === 'monte') || collegues.some(g => g.tient || g.mission || g.route)) return;
+  const avant = finie; finie += dt; if (avant < 3 && finie >= 3) dire('Radio', 'Tous les contrôles sont faits. Patrouille terminée.');
+  if (finie > 6.5) { bilanVu = true; dire(); faireBilan(); montrer('bilan'); }
+}
+function faireBilan() {
+  const el = (n, t, c) => { const e = document.createElement(n); e.textContent = insecable(t); if (c) e.className = c; return e; }, s = Math.round(duree), n = journal.length;
+  $('b-resume').textContent = insecable(`${NOM_ROLE[role]}, mode ${mode}. Durée : ${s >= 60 ? Math.floor(s / 60) + ' min ' : ''}${s % 60} s.`);
+  $('b-controles').replaceChildren(...parOrdre.map(h => { const l = document.createElement('li'); l.append(el('strong', h.lieu), el('span', h.bilan ?? 'Contrôle fait')); return l; }));
+  $('b-titre-erreurs').textContent = n ? `${n} erreur${n > 1 ? 's' : ''}` : 'Aucune erreur';
+  $('b-erreurs').replaceChildren(...[...new Set(journal.map(j => j.h?.lieu + '|' + j.texte))].map(c => { const [lieu, texte] = c.split('|'), l = document.createElement('li'); l.append(el('strong', lieu), el('span', texte)); return l; })); $('b-erreurs').hidden = !n;
+}
+
+/* ---------- Nouvelle partie, sans recharger la page ---------- */
+/** Pose de départ d'un personnage : tous ses éléments, et ses données d'animation. */
+function photographier(m) {
+  const u = m.userData, tout = new Set(Object.values(u.os ?? {}).filter(o => o?.rotation)); m.traverse(o => tout.add(o)); const poses = [...tout].map(o => [o, o.position.clone(), o.rotation.clone(), o.visible]), donnees = { ...u }, parent = m.parent;
+  return () => { parent.add(m); for (const [o, p, q, v] of poses) { o.position.copy(p); o.rotation.copy(q); o.visible = v; } remettreA(u, donnees); u.serrer?.(0); };
+}
+const remettreA = (o, etatDepart) => { for (const k in o) if (!(k in etatDepart)) delete o[k]; Object.assign(o, etatDepart); };
+const DEPART_PARTIE = [
+  ...gens.map(h => { const e = { ...h }, pose = photographier(h.m), o = h.o && { ...h.o }; return () => { h.lame?.removeFromParent(); h.fers?.removeFromParent(); remettreA(h, e); if (o) Object.assign(h.o, o); pose(); }; }),
+  ...collegues.map(g => { const e = { ...g }, pose = photographier(g.m); return () => { g.taser?.removeFromParent(); remettreA(g, e); pose(); }; }),
+  (() => { const e = { ...joueur }, p = joueur.p.clone(), pose = photographier(joueur.m); return () => { remettreA(joueur, e); joueur.p.copy(p); pose(); }; })(),
+];
+function nouvellePartie(jouer) {
+  jeton++; const attente = marcheAuto; marcheAuto = null; attente?.fin?.(); fermerErreur = passer = repondre = null; // les dialogues en cours sont abandonnés
+  if (plan) { clearTimeout(plan.retour); clearTimeout(plan.minuteur); }
+  prendre(null); fermerArmes(); armesVerrou = false; for (const remettre of DEPART_PARTIE) remettre(); patrouille.remettre(); depart.remettre(); voiture.motif = null;
+  etat = 'menu'; mire = recharge = 0; decharge = zoom = null; riposte.t = 0; riposte.h = null; petite.visible = false; vol = voulu = cible = enCours = controle = dispositif = plan = null; guetteur = cotePlayer = 1;
+  conduite = { ...REPOS }; gene = degagement = 0; vueAuto = derriere = capVoulu = approche = foyer.p = null; lacet = formation = refCap = biais = foyer.x = foyer.z = tourFleche = regardLibre = 0; refTouche = ''; demiTour = false; tangage = premiere ? 0 : .1; recul = 1; Object.assign(cadre, { x: .6, y: 0, d: 4.4 });
+  fautes = 0; journal = []; duree = finie = 0; bilanVu = false; tuto = null; touches.clear(); stick.x = stick.y = 0; doigts.clear();
+  $('choix').replaceChildren(); dire(); for (const id of ['fautes', 'fond-carte', 'placement', 'erreur', 'replacer', 'armes', 'action', 'tirer', 'interpeller', 'viseur']) $(id).hidden = true; $('hud').classList.remove('controle'); majObjectifs();
+  montrer(null); choisirRole(role); const t = performance.now() / 1000; bouger(1 / 60, t); deplier(!petitEcran());
+  if (jouer) commencer(mode); else { $('hud').hidden = $('menu-jeu').hidden = true; $('menu').hidden = false; delete document.body.dataset.etat; etapeMenu(1); }
+}
+
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: jouable(), mode, role, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: enPartie(), mode, role, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
   let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } choisirRole(qui);
   if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => { g.fait = !!d.faits?.[i]; if (g.fait && !g.siege) { g.statut = 'parti'; g.m.visible = false; g.o.x = g.o.z = 1e4; } }); if (fini('voiture')) depart.disparaitre(); majObjectifs(); commencer(d.mode); }
   let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
-  $('charge').hidden = true; $('facile').disabled = $('difficile').disabled = false; requestAnimationFrame(image);
+  let niveau = d.mode; try { niveau ??= localStorage.getItem('mode'); } catch { /* mode facile */ } if (!enPartie()) choisirMode(niveau);
+  $('charge').hidden = true; for (const b of $('menu').querySelectorAll('button')) b.disabled = false; requestAnimationFrame(image);
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, riposte, allerA, libre, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { nouvellePartie, montrer, conseiller3, consigne, get enPause() { return enPause; }, get tuto() { return tuto; }, get ecran() { return ecran; }, reglages, get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, riposte, allerA, libre, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };

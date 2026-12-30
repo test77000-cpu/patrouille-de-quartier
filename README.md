@@ -15,11 +15,12 @@ Puis ouvrir http://localhost:8000
 ## Modes
 
 - **Mode facile** : les autres gendarmes se placent automatiquement.
-- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : cliquer pour sélectionner un gendarme, cliquer sur la carte pour le poser (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
+- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : chaque gendarme est sélectionné à son tour, un clic sur la carte le pose (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
+- « Placement conseillé » montre sur la carte une bonne disposition, et l'écart avec celle du joueur.
 
 ## Personnages
 
-Au menu, on choisit son personnage :
+À l'accueil, on choisit son personnage, puis le mode :
 
 - **Chef de patrouille** : il mène la patrouille et pose les questions.
 - **Gendarme en appui** : il surveille la personne contrôlée et passe les menottes.
@@ -43,8 +44,12 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Aller directement à un contrôle (liste en haut à gauche) | 1 à 4 ou clic |
 | Replacer les gendarmes (mode difficile) | R |
 | Couper le son | M |
+| Menu de la partie : reprendre, recommencer, changer de personnage, réglages | P ou Échap |
+| Passer le tutoriel | Entrée |
 
-Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder.
+Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder (ou l'inverse, dans les réglages).
+
+Les réglages (vue, son, vitesse de la caméra, taille des textes, côté du pouce) sont conservés d'une partie à l'autre. Une fois tous les contrôles faits, un bilan récapitule les contrôles et les erreurs.
 
 ## Fichiers
 

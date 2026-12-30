@@ -68,6 +68,9 @@ export function creerVehicule(scene) {
   /** Pied de la portière arrière, du côté de p. */
   const portiere = (c, p, d = 1.55) => { const cx = Math.cos(c.cap), sx = Math.sin(c.cap), cote = Math.sign((p.x - c.x) * cx - (p.z - c.z) * sx) || 1; return [c.x + cx * cote * d - sx * .75, c.z - sx * cote * d - cx * .75, cote]; };
   v.portiere = (p, d) => portiere(v, p, d);
+  const debut = { x: v.x, z: v.z, cap: v.cap }, places = ronds.map(o => ({ x: o.x, z: o.z }));
+  /** Nouvelle partie : la voiture est de nouveau garée le long de la route. */
+  v.remettre = () => { Object.assign(v, debut, { etat: 'garee', vitesse: 0, passagers: [] }); route = null; s = attente = 0; m.position.set(v.x, 0, v.z); m.rotation.y = v.cap; ronds.forEach((o, i) => Object.assign(o, places[i])); };
   return v;
 }
 
@@ -89,6 +92,9 @@ export function creerDepart(voiture, VOITURE) {
     o.x0 = o.x1 = o.z0 = o.z1 = 1e4; obstacles.push(...ronds); d = 0; arret = 1.2; v.etat = 'roule';
   };
   v.disparaitre = () => { v.etat = 'partie'; v.vitesse = 0; v.x = v.z = 1e4; o.x0 = o.x1 = o.z0 = o.z1 = 1e4; ronds.forEach(c => c.x = c.z = 1e4); m.visible = false; };
+  const boite = { ...o };
+  /** Nouvelle partie : la voiture contrôlée revient à sa place. */
+  v.remettre = () => { Object.assign(v, { x: VOITURE.x, z: VOITURE.z, cap: VOITURE.angle, vitesse: 0, etat: 'garee', tourne: false, bloquee: 0 }); poses = null; d = arret = bloquee = 0; Object.assign(o, boite); for (const c of ronds) { c.x = c.z = 1e4; const i = obstacles.indexOf(c); if (i >= 0) obstacles.splice(i, 1); } m.visible = true; m.position.set(v.x, 0, v.z); m.rotation.set(0, v.cap, 0); };
   const heurte = (c, p) => { const X = p.x - c.x, Z = p.z - c.z, s = Math.sin(c.cap), k = Math.cos(c.cap); return Math.abs(X * k - Z * s) < 1.2 && Math.abs(X * s + Z * k) < 2.6; };
   /** gens : { x, z } devant lesquels la voiture attend. */
   v.avancer = (dt, gens) => {
