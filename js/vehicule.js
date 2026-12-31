@@ -22,6 +22,9 @@ export function creerVehicule(scene) {
     const { x, z, cap } = debut, X = .4, ex = x + Math.sin(cap) * 1.3, ez = z + Math.cos(cap) * 1.3, k = (X - ex) / Math.sin(cap); // l'angle est sur l'allée, dans l'axe de la place de stationnement
     rouler([[-46, 36.9], [X, 36.9], [X, ez + k * Math.cos(cap)], [ex, ez]], 11); v.calme = true; v.vitesse = 9; v.avancer(0, 0, []);
   };
+  /** Trajet imposé, avec le gyrophare ou non. arriver() place tout de suite la voiture au bout. */
+  v.conduire = (points, max, gyrophare = false) => { rouler(points, max); v.calme = !gyrophare; v.vitesse = max * .8; v.avancer(0, 0, []); };
+  v.arriver = () => { s = route.L - 1.3; v.vitesse = 0; v.avancer(0, 0, []); };
   /** gens : cercles { x, z, r } à ne pas approcher. */
   const passe = (x, z, l, gens) => {
     for (const o of obstacles) {

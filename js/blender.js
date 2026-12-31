@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
-const PERSONNES = ['chef', 'collegue_d', 'collegue_g', 'immeuble', 'place', 'conducteur', 'passager'];
+const PERSONNES = ['chef', 'collegue_d', 'collegue_g', 'immeuble', 'place', 'conducteur', 'passager', 'mari'];
 const VOITURE = 'patrouille'; // voiture de gendarmerie
 const TEXTURES = ['herbe', 'bitume', 'pave', 'dalle', 'facade', 'herbe_n', 'bitume_n', 'pave_n', 'dalle_n', 'enduit_n'];
 const modeles = {}, textures = {};

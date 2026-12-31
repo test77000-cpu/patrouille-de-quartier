@@ -189,6 +189,7 @@ SPECS={
  'immeuble':dict(habit='male_casualsuit02',tenue='hugo',haut='#d2622f',bas='#4a5b73',chaussures='shoes05',macro=M(1,.45,.5,.45,.52,af=.35,ca=.65),peau='young_lightskinned_male_diffuse3',yeux='brown',sourcils='eyebrow001',coupe='short01',poil='#211a18',traits=[('nose/nose-width1-incr',.3)]),
  'place':dict(habit='female_casualsuit01',tenue='lea',haut='#2f8f83',bas='#31405f',chaussures='shoes06',macro=M(0,.47,.5,.46,.5),peau='young_lightskinned_female_diffuse',yeux='green',sourcils='eyebrow006',coupe='long01',poil='#6d3f25'),
  'conducteur':dict(habit='male_casualsuit05',tenue='conducteur',haut=None,bas=None,chaussures='shoes01',macro=M(1,.62,.5,.58,.5),peau='middleage_lightskinned_male_diffuse',yeux='blue',sourcils='eyebrow009',coupe='short04',poil='#4a3324',traits=[('head/head-square',.4)]),
+ 'mari':dict(habit='male_casualsuit03',tenue='mari',haut=None,bas=None,chaussures='shoes05',macro=M(1,.58,.58,.6,.54),peau='middleage_lightskinned_male_diffuse',yeux='brown',sourcils='eyebrow009',coupe='short02',poil='#2a201b',traits=[('head/head-square',.25),('chin/chin-width-incr',.25)]),
  'passager':dict(habit='male_casualsuit04',tenue='passager',haut='#dca92e',bas='#39424f',chaussures='shoes05',macro=M(1,.5,.55,.5,.5,af=.6,ca=.4),peau='young_darkskinned_male_diffuse',yeux='brown',sourcils='eyebrow012',coupe='afro01',poil='#1d1715'),
 }
 if __name__=='__main__':

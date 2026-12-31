@@ -1,0 +1,201 @@
+// Deuxième partie : la personne interpellée est déposée à la brigade, puis la patrouille part au 15 rue de la Paix.
+import * as THREE from 'three';
+import { creerRue, creerBrigade, RUE, BRIGADE, ZONES, COTES, pente } from './lieux.js';
+import { creerHabitant } from './modeles.js';
+import { SIEGES, asseoir, lever } from './trajet.js';
+
+const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), amorti = (a, b, v, dt) => a + (b - a) * (1 - Math.exp(-v * dt));
+const VOILE = .35, PORTE = COTES.porte, SEUIL = { x: 1.3, z: PORTE.z }, FILE = 1.05;
+const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a80', chaussures: '#f2f2f2', detail: '#2a1a1c', coiffure: 'courts', modele: 'mari' };
+
+/** o : ce que la mission emprunte au jeu (voir jeu.js). */
+export function creerMission(o) {
+  const { scene, camera, patrouille, animer, voile } = o, rue = creerRue(scene); creerBrigade(scene);
+  const mari = creerHabitant(MARI); mari.visible = false; rue.g.add(mari);
+  const M = { actif: false, phase: '', faite: false, p: new THREE.Vector3() }, attentes = [], V = new THREE.Vector3();
+  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, toque = 0, bilan = '';
+  let mot = null; // consigne pendant les scènes
+  rue.surligner(0);
+
+  /* ---------- Enchaînement : une étape abandonnée ne reprend jamais ---------- */
+  const garder = p => { const e = essai; return p.then(v => e === essai ? v : new Promise(() => {})); };
+  const jusqua = f => garder(new Promise(r => attentes.push([f, r])));
+  const dit = (qui, texte) => garder(o.replique(qui, texte));
+  const rideau = async (noirci, f) => { fondu = 1; await jusqua(() => noir >= 1); f(); fondu = 0; };
+  const cinema = oui => { document.body.classList.toggle('cine', oui); o.passer.hidden = !oui; };
+  const RX = v => RUE.x + v, enScene = (e, x, y, z, cap) => { e.x = x; e.y = y; e.z = z; e.cap = cap; e.v = 0; e.m.position.set(x, y + .03, z); e.m.rotation.set(0, cap, 0); };
+
+  function embarquer(avecPrise) {
+    for (const e of eux) { const u = e.m.userData; patrouille.m.add(e.m); u.assis = true; u.couche = 0; e.m.visible = true; e.m.position.set(e.siege.x, u.hanche ? .67 - u.hanche : -.3, e.siege.z); e.m.rotation.set(0, 0, 0); e.assis = true; }
+    if (prise) { prise.m.visible = avecPrise; if (avecPrise) { patrouille.m.add(prise.m); prise.m.position.x = .42; } }
+  }
+  const menotter = m => { const u = m.userData.os; for (const [n, c] of [['G', 1], ['D', -1]]) { u['bras' + n].rotation.set(.64, 0, c * .53); u['coude' + n].rotation.set(-.45, 0, -c * 1.38); } };
+  function descendre(places) { eux.forEach((e, i) => { if (e.assis) lever(e.m, scene); e.assis = false; enScene(e, ...places[i]); }); }
+
+  /* ---------- 1. La brigade ---------- */
+  M.lancer = () => { preparer(); brigade(); };
+  function preparer() {
+    essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = toque = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
+    eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); prise = o.prise(); M.fini = false;
+    o.libererPrise(); if (prise) prise.vers = null; // à partir d'ici, c'est la mission qui l'anime
+  }
+  async function brigade() {
+    cinema(true); M.phase = 'route'; mot = "Vous ramenez l'individu à la brigade.";
+    await rideau(true, () => { embarquer(true); patrouille.conduire([[BRIGADE.x + 46, BRIGADE.z + 8.7], [BRIGADE.x + 14, BRIGADE.z + 8.7], [BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); plan = 'brigade'; M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); });
+    await jusqua(() => patrouille.etat !== 'roule');
+    await rideau(true, () => {
+      const X = BRIGADE.x, Z = BRIGADE.z; descendre([[X + 3.1, 0, Z + 6, Math.PI], [X + 4.7, 0, Z + 9.4, -Math.PI / 2], [X + 3.7, 0, Z + 4.9, Math.PI]]); M.phase = 'depot'; mot = "Vous déposez l'individu à la brigade."; plan = 'depot';
+      eux[0].vers = [[X + .75, Z + 3.7], [X + .3, Z + 1.2]]; eux[2].vers = [[X + 1.2, Z + 2.6], [X + .8, Z + .9]]; eux[1].vers = [];
+      if (prise) { const u = prise.m.userData; scene.add(prise.m); u.assis = false; u.couche = 0; prise.x = X + 2.1; prise.z = Z + 5; prise.vers = [[X + .1, Z + 3], [X + .05, Z + .2]]; prise.v = 0; prise.capM = Math.PI; }
+    });
+    await jusqua(() => !eux[0].vers.length && !eux[2].vers.length);
+    await rideau(true, () => { if (prise) prise.m.visible = false; prise = null; embarquer(false); M.phase = 'appel'; mot = 'Appel radio.'; plan = 'appel'; });
+    await dit('Vous', "L'individu est remis à la brigade."); o.sonRadio();
+    await dit('Radio', 'À toutes les patrouilles : violences intrafamiliales au 15 rue de la Paix. Des voisins ont entendu une femme crier au premier étage.');
+    await dit('Vous', 'Reçu, on y va tout de suite.'); o.dire(); route();
+  }
+
+  /* ---------- 2. La rue de la Paix ---------- */
+  const STOP = [[RX(52), 8.7], [RX(15), 8.7], [RX(10), 7.7], [RX(2.9), 7.7]], DEBOUT = [[RX(2.4), 0, 6.15, Math.PI], [RX(4.9), 0, 6.1, Math.PI], [RX(3.6), 0, 6.15, Math.PI]], DEVANT = [[-.9, 4.7], [.9, 5], [2.4, 4.9]]; // au pied de la voiture, puis devant l'immeuble
+  async function route() {
+    M.phase = 'route'; mot = 'Direction : 15 rue de la Paix.';
+    await rideau(true, () => { embarquer(false); patrouille.conduire(STOP, 11, true); plan = 'rue'; M.p.set(RX(2), 0, 5); });
+    await jusqua(() => patrouille.etat !== 'roule'); await rideau(true, () => { M.phase = 'sortie'; mot = 'Vous descendez de voiture.'; plan = 'sortie'; o.dire(); descendre(DEBOUT); devant().forEach(([x, z], i) => { eux[i].vers = [[RX(x), z]]; }); });
+    const d = t0; await jusqua(() => eux.every(e => !e.vers.length) || t0 - d > 6); controler();
+  }
+  const devant = () => { const P = [...DEVANT], j = eux.findIndex(e => e.joue); [P[0], P[j]] = [P[j], P[0]]; return P; }; // le joueur est face à l'entrée
+  /** Les trois gendarmes sont devant l'immeuble : le joueur les dirige. */
+  function controler() {
+    cinema(false); o.dire(); if (prise) { prise.m.visible = false; prise = null; }
+    const j = eux.findIndex(e => e.joue); if (M.phase !== 'sortie' || eux[0].vers.length) descendre(devant().map(([x, z]) => [RX(x), 0, z, Math.PI])); for (const e of eux) { e.m.visible = true; e.s = 0; e.file = false; }
+    M.phase = 'libre'; plan = null; t0 = 0; vitesse = vx = vz = 0; trace = []; dedans = false; M.p.set(eux[j].x, 0, eux[j].z); o.orienter(0); o.dire('Vous', "C'est ici, au 15. L'appel vient du premier étage."); if (!M.fini) rue.surligner(1);
+    const e = essai; setTimeout(() => { if (e === essai && M.phase === 'libre') o.dire(); }, 4500);
+  }
+  /** Passe la scène en cours, jusqu'au moment suivant où le joueur a quelque chose à faire. */
+  M.passerScene = () => {
+    if (!M.actif || !['route', 'depot', 'appel', 'sortie'].includes(M.phase)) return; essai++; attentes.length = 0; o.taire(); fondu = noir = 0; M.phase = '';
+    patrouille.conduire(STOP, 11, true); patrouille.arriver(); controler();
+  };
+  /** Pour reprendre directement devant l'immeuble. */
+  M.reprendre = () => { preparer(); patrouille.conduire(STOP, 11, true); patrouille.arriver(); controler(); };
+
+  /* ---------- 3. La porte ---------- */
+  M.peutToquer = () => M.phase === 'libre' && !M.fini && M.p.y > 2.6 && Math.hypot(M.p.x - RUE.x - 1.45, M.p.z - PORTE.z) < 1.7;
+  M.toquer = async () => {
+    if (!M.peutToquer()) return; M.phase = 'porte'; mot = 'Vous toquez à la porte.'; o.dire(); rue.surligner(0); plan = 'palier'; vitesse = 0;
+    [[SEUIL.x, SEUIL.z], [.75, PORTE.z + 1.35], [.75, PORTE.z - 1.35]].forEach(([x, z], i) => { const e = eux[i]; e.vers = [...(e.y < 2.6 ? [[RX(-1.4), -7]] : []), ...(e.y < 2.6 || e.x < RX(-.3) ? [[RX(.2), -7]] : []), [RX(x), z]]; }); // ceux qui montent encore finissent l'escalier
+    const debut = t0; await jusqua(() => eux.every(e => !e.vers.length) || t0 - debut > 6);
+    toque = 1.5; o.sonToc(); await garder(o.pause(1.6)); await dit('Vous', "Gendarmerie nationale ! Ouvrez, s'il vous plaît."); mot = 'Un homme ouvre la porte.';
+    mari.position.set(3.02, 3.02, PORTE.z + .06); mari.rotation.y = -Math.PI / 2; mari.visible = true; ouvre = 1; o.sonPorte(); await garder(o.pause(1.1)); plan = 'face';
+    let texte = 'Bonjour. Tout va bien. Ma femme vient de partir chez sa sœur.'; mot = null;
+    for (;;) {
+      o.etat('dialogue'); const v = await garder(o.choisir('Homme', texte, [['soeur', 'Aller chez la sœur'], ['entrer', 'Demander à entrer']]));
+      if (v === 'entrer') break;
+      await garder(o.erreur("Rien ne prouve que sa femme est partie. Des voisins l'ont entendue crier : si vous repartez, elle est peut-être en danger derrière cette porte. Il faut d'abord demander à entrer.", '15 rue de la Paix')); texte = "Alors ? Je vous dis que tout va bien, elle est chez sa sœur.";
+    }
+    await dit('Vous', 'Des voisins ont entendu une femme crier. On souhaite entrer pour vérifier que tout va bien.');
+    await dit('Homme', "Non, je refuse. Et d'abord, quelle loi vous autorise à entrer chez moi ?");
+    bilan = "L'homme refuse de vous laisser entrer et demande quelle loi vous y autorise. À suivre…"; M.fini = true; o.dire(); o.etat('mission'); M.phase = 'libre'; plan = null; ouvre = 0; o.sonPorte(); o.orienter(null); trace = []; for (const e of eux) { e.file = true; e.s = 0; } reprendreFile(); o.bilan();
+  };
+  M.agir = () => { if (document.body.classList.contains('cine')) return false; if (M.peutToquer()) { M.toquer(); return true; } return false; };
+  M.ligneBilan = () => bilan && { lieu: '15 rue de la Paix', texte: bilan };
+  M.etape = () => { // où aller maintenant
+    if (M.phase !== 'libre' || M.fini) return null; const x = M.p.x - RUE.x, { y, z } = M.p;
+    if (y > 2.6) return { x: RX(1.45), z: PORTE.z, nom: 'Porte du premier étage' }; if (y > .15) return { x: RX(-1.4), z: -6.9, nom: 'Premier étage' };
+    return z > -.6 ? { x: RX(0), z: -1, nom: 'Entrée du 15' } : { x: RX(-1.4), z: x > -.95 && z < -1.9 ? -1.2 : -1.9, nom: 'Escalier' };
+  };
+  M.consigne = () => {
+    if (mot && M.phase !== 'libre') return mot; if (M.phase !== 'libre') return ''; if (M.fini) return 'Intervention à suivre.'; if (M.peutToquer()) return 'Toque à la porte.';
+    const { y, z } = M.p; return y > 2.6 ? 'Approche-toi de la porte en surbrillance.' : z > -.6 && y < .15 ? 'Entre au 15 rue de la Paix.' : "Monte au premier étage par l'escalier.";
+  };
+
+  /* ---------- Marche dans l'immeuble ---------- */
+  const hauteur = (q, z) => typeof q.y === 'function' ? q.y(z) : q.y;
+  /** Hauteur du sol si l'on peut se tenir en (x, z) en venant de la hauteur y ; sinon null. */
+  function solA(x, z, y) {
+    if (z > .5 && x > RUE.x - .2 && Math.abs(x - patrouille.x) < 2.7 && Math.abs(z - patrouille.z) < 1.4) return null; // la voiture
+    let r = null; const X = x - RUE.x; for (const q of ZONES) if (X >= q.x0 && X <= q.x1 && z >= q.z0 && z <= q.z1) { const h = hauteur(q, z); if (Math.abs(h - y) < .4 && (r === null || Math.abs(h - y) < Math.abs(r - y))) r = h; } return r;
+  }
+  function pas(p, dx, dz) { for (const [a, b] of [[dx, dz], [dx, 0], [0, dz]]) { if (!a && !b) continue; const h = solA(p.x + a, p.z + b, p.y); if (h !== null) { p.x += a; p.z += b; p.y = h; return true; } } return false; }
+  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, 3, e.z); trace = [{ x: e.x, y: 3, z: e.z, d: 0 }]; };
+  function marcher(e, x, z, v, dt) { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), but = Math.min(v, d * 3.5); e.v = amorti(e.v ?? 0, but, 8, dt); const l = Math.min(d, e.v * dt); if (d > 1e-4) { e.x += dx / d * l; e.z += dz / d * l; } if (d > .12) e.cap += angle(Math.atan2(dx, dz) - e.cap) * (1 - Math.exp(-8 * dt)); return d - l; }
+  const montrer = (e, dt, t) => { e.m.position.set(e.x, e.y + .03, e.z); e.m.rotation.y = e.cap; animer(e.m, e.v < .12 ? 0 : e.v, dt, t); };
+
+  function libre(dt, t) {
+    const e = eux.find(q => q.joue), { x, y, n, repere } = o.entree(dt), s = Math.sin(repere), c = Math.cos(repere), v = o.MARCHE; const wx = (c * x + s * y) * v, wz = (-s * x + c * y) * v;
+    vx = amorti(vx, wx, 10, dt); vz = amorti(vz, wz, 10, dt); const ax = M.p.x, az = M.p.z, monte = M.p.y > .05 && M.p.y < 2.95 ? .75 : 1; if (Math.hypot(vx, vz) > .02) pas(M.p, vx * dt * monte, vz * dt * monte);
+    const fait = Math.hypot(M.p.x - ax, M.p.z - az) / dt; vitesse = amorti(vitesse, fait, 15, dt); e.x = M.p.x; e.z = M.p.z; e.y = amorti(e.y, M.p.y, 14, dt); e.v = vitesse;
+    if (n > .05) e.cap += angle(Math.atan2(wx, wz) - e.cap) * (1 - Math.exp(-12 * dt)); else if (o.premiere()) e.cap += angle(o.regard().lacet + Math.PI - e.cap) * (1 - Math.exp(-8 * dt)); montrer(e, dt, t); if (n > .05) o.derriere(angle(e.cap - Math.PI));
+    // Les deux autres : de chaque côté dehors, l'un derrière l'autre dans l'immeuble
+    const dans = M.p.z < 1.1; if (dans && !trace.length) trace = [{ x: RX(0), y: 0, z: 1.6, d: 0 }]; if (!dans && trace.length && eux.every(q => q.joue || q.z > .9)) { trace = []; for (const q of eux) { q.file = false; q.s = 0; } }
+    if (trace.length) { const a = trace[trace.length - 1], d = Math.hypot(M.p.x - a.x, M.p.z - a.z); if (d > .12) { trace.push({ x: M.p.x, y: M.p.y, z: M.p.z, d: a.d + d }); if (trace.length > 900) trace.splice(0, 200); } }
+    let rang = 0;
+    for (const q of eux) {
+      if (q.joue) continue; rang++; const cote = rang === 1 ? 1 : -1;
+      if (trace.length) {
+        if (!q.file) { if (marcher(q, trace[0].x, trace[0].z, 2.4, dt) < .25) { q.file = true; q.s = trace[0].d; } }
+        else {
+          const fin = trace[trace.length - 1], reste = Math.hypot(M.p.x - fin.x, M.p.z - fin.z), but = Math.max(trace[0].d, fin.d + reste - rang * FILE), ecart = but - q.s; q.s = Math.max(q.s, trace[0].d); const w = Math.max(0, Math.min(2.6, ecart * 3)); q.s += w * dt;
+          let i = trace.findIndex(a => a.d >= q.s); if (i < 0) i = trace.length - 1; const b = trace[i], a = trace[Math.max(0, i - 1)], k = b.d > a.d ? Math.min(1, (q.s - a.d) / (b.d - a.d)) : 1, X = a.x + (b.x - a.x) * k, Z = a.z + (b.z - a.z) * k; const l = Math.hypot(X - q.x, Z - q.z);
+          if (l > .004) q.cap += angle(Math.atan2(X - q.x, Z - q.z) - q.cap) * (1 - Math.exp(-9 * dt)); const m = Math.min(1, 3.2 * dt / Math.max(l, 1e-4)); q.x += (X - q.x) * m; q.z += (Z - q.z) * m; q.y = amorti(q.y, a.y + (b.y - a.y) * k, 12, dt); q.v = amorti(q.v ?? 0, Math.min(2.6, l * m / dt), 8, dt);
+        }
+      } else { const sc = Math.sin(e.cap), cc = Math.cos(e.cap), X = M.p.x + cc * cote * 1.35 - sc * .75, Z = M.p.z - sc * cote * 1.35 - cc * .75, bon = solA(X, Math.max(.5, Z), 0) !== null; if (bon) { if (marcher(q, X, Math.max(.5, Z), 2.5, dt) < .15) q.cap += angle(e.cap - q.cap) * (1 - Math.exp(-6 * dt)); } else q.v = amorti(q.v, 0, 8, dt); q.y = 0; }
+      montrer(q, dt, t);
+    }
+  }
+
+  M.avancer = (dt, t) => {
+    t0 += dt; noir = Math.max(0, Math.min(1, noir + (fondu ? 1 : -1) * dt / VOILE)); voile.style.opacity = noir;
+    for (const e of eux) if (e.assis) asseoir(e, animer, dt, t);
+    if (prise && !prise.vers) { asseoir({ m: prise.m, siege: { x: .42, z: -.8 } }, animer, dt, t); menotter(prise.m); }
+    else if (prise) { // menotté, entre deux gendarmes
+      if (prise.vers.length) { const [x, z] = prise.vers[0], e = { x: prise.x, z: prise.z, cap: prise.capM, v: prise.v }; if (marcher(e, x, z, 1.35, dt) < .2) prise.vers.shift(); prise.x = e.x; prise.z = e.z; prise.capM = e.cap; prise.v = e.v; } else prise.v = 0;
+      const u = prise.m.userData.os; prise.m.position.set(prise.x, .03, prise.z); prise.m.rotation.set(0, prise.capM, 0); animer(prise.m, prise.v, dt, t); menotter(prise.m); u.tete.rotation.set(.2, 0, 0);
+    }
+    if (M.phase === 'depot' || M.phase === 'sortie') for (const e of eux) { if (e.vers.length) { if (marcher(e, ...e.vers[0], 1.4, dt) < .2) e.vers.shift(); } else e.v = amorti(e.v, 0, 8, dt); montrer(e, dt, t); }
+    if (M.phase === 'porte') eux.forEach((e, i) => {
+      if (e.vers.length) { if (marcher(e, ...e.vers[0], 1.8, dt) < .06) e.vers.shift(); } else { e.v = amorti(e.v, 0, 8, dt); e.cap += angle((i ? Math.atan2(RX(2.9) - e.x, PORTE.z - e.z) : Math.PI / 2) - e.cap) * (1 - Math.exp(-7 * dt)); }
+      { const h = solA(e.x, e.z, e.y); e.y = amorti(e.y, h ?? 3, 12, dt); } montrer(e, dt, t);
+      if (!i && toque > 0) { const u = e.m.userData.os, k = Math.min(1, (1.5 - toque) * 5, toque * 4); u.brasD.rotation.x = -1.35 * k; u.brasD.rotation.z = -.05; u.coudeD.rotation.x = -.75 * k - Math.max(0, Math.sin((1.5 - toque) * 17)) * .28 * k; }
+    });
+    toque = Math.max(0, toque - dt); if (M.phase === 'libre') libre(dt, t);
+    ouverture = amorti(ouverture, ouvre, 4, dt); if (!ouvre && ouverture < .03) { ouverture = 0; mari.visible = false; } rue.porte.rotation.y = ouverture * 1.45;
+    if (mari.visible) { animer(mari, 0, dt, t); const u = mari.userData.os; u.tete.rotation.y = M.phase === 'porte' ? Math.sin(t * 1.1) * .08 : 0; u.brasG.rotation.z = .1; u.brasD.rotation.z = -.1; }
+    if (M.phase === 'libre' && !M.fini) rue.surligner(.55 + .45 * Math.sin(t * 4));
+    for (const a of [...attentes]) if (a[0]()) { const i = attentes.indexOf(a); if (i >= 0) attentes.splice(i, 1); a[1](); }
+  };
+
+  /* ---------- Caméra ---------- */
+  /** Part du trajet A -> C qui reste libre de tout mur. */
+  function degager(A, C) {
+    let r = 1; const a = [A.x - RUE.x, A.y, A.z], d = [C.x - A.x, C.y - A.y, C.z - A.z];
+    for (const b of rue.blocs) { let e = 0, s = 1; for (let i = 0; i < 3 && e < s; i++) { const lo = b[i * 2] - .14, hi = b[i * 2 + 1] + .14; if (Math.abs(d[i]) < 1e-6) { if (a[i] < lo || a[i] > hi) e = 2; } else { let u = (lo - a[i]) / d[i], w = (hi - a[i]) / d[i]; if (u > w) [u, w] = [w, u]; e = Math.max(e, u); s = Math.min(s, w); } } if (e < s && e > 0) r = Math.min(r, e); }
+    return Math.max(.05, r - .02);
+  }
+  const vise = (x, y, z, a, b, c) => { camera.position.set(x, y, z); camera.lookAt(a, b, c); }, A = new THREE.Vector3(), C = new THREE.Vector3();
+  let recul = 1, biaisY = 0;
+  M.cadrer = dt => {
+    const etroit = innerWidth < innerHeight, e = eux.find(q => q.joue), r = o.regard(), un = o.premiere(), f = etroit ? 74 : un && M.phase === 'libre' ? 70 : 62; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } if (camera.view?.enabled) camera.clearViewOffset();
+    for (const q of eux) q.m.visible = true; const P = patrouille;
+    if (plan && un && e?.assis) { capVue = Math.abs(angle(P.cap - capVue)) > 1 ? P.cap : angle(capVue + angle(P.cap - capVue) * (1 - Math.exp(-6 * dt))); e.m.visible = false; const s = Math.sin(P.cap), c = Math.cos(P.cap), l = e.siege.x, z = e.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, capVue + Math.PI + r.lacet, 0, 'YXZ'); return; }
+    if (plan === 'brigade') return vise(BRIGADE.x - 8, 2.3, BRIGADE.z + (etroit ? 14.6 : 12.4), P.x - 1, 1.5, P.z - 1.5);
+    if (plan === 'depot') return vise(BRIGADE.x - (etroit ? 4.6 : 5.4), 2.5, BRIGADE.z + 9.6 - Math.min(1, t0 * .02), BRIGADE.x + 1.1, 1.45, BRIGADE.z + 2.4);
+    if (plan === 'appel') return vise(P.x - 5.2 * (etroit ? 1.3 : 1), 1.9, P.z - 2.6, P.x, 1.05, P.z);
+    if (plan === 'rue') return vise(RX(-6.5), 2.4, etroit ? 15 : 13.4, P.x - 1, 1.6, P.z - 2);
+    if (plan === 'sortie') return vise(RX(etroit ? -6.2 : -5), 2.1, 2.2, RX(1.9), 1.15, 6);
+    if (plan === 'palier') return vise(RX(-1.75), 5.35, PORTE.z - (etroit ? .4 : .9), RX(1.7), 4.15, PORTE.z);
+    if (plan === 'face') return vise(RX(etroit ? .15 : .42), 4.78, PORTE.z + .72, RX(3), etroit ? 4.2 : 4.32, PORTE.z - .02);
+    const s = Math.sin(r.lacet), c = Math.cos(r.lacet);
+    if (un) { camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, r.lacet, 0, 'YXZ'); e.m.visible = false; }
+    else {
+      const dans = e.z < .3, D = dans ? 2.5 : 4.4, tg = r.tangage + (dans ? .16 : .06), h = Math.cos(tg); A.set(e.x, e.y + 1.62, e.z); C.set(e.x + s * D * h + c * (dans ? .15 : .5), A.y + Math.sin(tg) * D + .1, e.z + c * D * h - s * (dans ? .15 : .5)); C.y = Math.max(C.y, .4);
+      { // dans l'escalier, la caméra suit la pente
+        const X = e.x - RUE.x, w = X < -.95 && e.z < COTES.bas + .3 && e.y < 2.97 ? Math.min(1, (2.97 - e.y) * 1.6, (COTES.bas + .3 - e.z) * 1.5) : 0; biaisY = amorti(biaisY, w * Math.max(-1.35, Math.min(1.35, pente(C.z) - e.y)), 5, dt); C.y += biaisY; }
+      const k = degager(A, C); recul = k < recul ? k : amorti(recul, k, 5, dt); camera.position.lerpVectors(A, C, recul); camera.rotation.set(-tg - Math.atan2(biaisY, D) * .8, r.lacet, 0, 'YXZ'); e.m.visible = recul * D > .75;
+    }
+    for (const q of eux) if (!q.joue) { V.set(q.x, q.y + 1.4, q.z).sub(camera.position); const loin = Math.hypot(V.x, V.z), av = -V.x * s - V.z * c, l = Math.abs(V.x * c - V.z * s), moi = Math.hypot(e.x - camera.position.x, e.z - camera.position.z); if (Math.abs(q.y - e.y) < 2 && (loin < .75 || !un && av > 0 && av < moi - .2 && l < .55)) q.m.visible = false; } // un collègue ne bouche jamais la vue
+  };
+  /** Tout est rangé : le quartier retrouve ses gendarmes. */
+  M.ranger = () => { essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } eux = []; prise = null; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
+  return M;
+}

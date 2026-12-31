@@ -3,7 +3,15 @@ import * as THREE from 'three';
 
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), doux = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); }, amorti = (a, b, v, dt) => a + (b - a) * (1 - Math.exp(-v * dt));
 /** Sièges, dans l'ordre des places (chef, couverture, appui). x : + vers la gauche ; pied : point au sol devant la portière. */
-const SIEGES = [{ x: -.4, z: -.03, pied: [-1.45, .25] }, { x: .4, z: -.03, volant: true, pied: [1.45, .25] }, { x: -.4, z: -.92, pied: [-1.45, -.85] }];
+export const SIEGES = [{ x: -.4, z: -.03, pied: [-1.45, .25] }, { x: .4, z: -.03, volant: true, pied: [1.45, .25] }, { x: -.4, z: -.92, pied: [-1.45, -.85] }];
+/** Pose assise ; e : { m, siege }. */
+export function asseoir(e, animer, dt, t) {
+  const o = e.m.userData.os, s = e.siege; animer(e.m, 0, dt, t); o.corps.rotation.x = -.1;
+  for (const [n, c] of [['G', 1], ['D', -1]]) { o['jambe' + n].rotation.set(-1.42, 0, c * .07); o['genou' + n].rotation.x = .75; o['bras' + n].rotation.set(s.volant ? -.92 : -.45, 0, c * .06); o['coude' + n].rotation.x = s.volant ? -.62 : -.85; }
+  o.tete.rotation.y = s.volant ? Math.sin(t * .7) * .08 : Math.sin(t * .6 + s.z * 3) * .45;
+}
+/** Sort un personnage de la voiture. */
+export function lever(m, scene) { const u = m.userData, o = u.os; scene.add(m); u.assis = false; o.tete.rotation.set(0, 0, 0); for (const n of ['G', 'D']) { o['bras' + n].rotation.set(0, 0, 0); o['coude' + n].rotation.set(0, 0, 0); } }
 const ASSISE = .67, VOILE = .35, MARCHE = 2.2;
 
 /** options : { patrouille, scene, camera, places() -> les trois { m, p }, moi() -> gendarme joué, premiere(), regard() -> { lacet, tangage }, animer, voile } */
@@ -16,15 +24,9 @@ export function creerTrajet({ patrouille, scene, camera, places, moi, premiere, 
     eux = places().map((q, i) => ({ m: q.m, siege: SIEGES[i], but: { x: q.m.position.x, y: q.m.position.y, z: q.m.position.z, cap: q.m.rotation.y } }));
     for (const e of eux) { const u = e.m.userData; patrouille.m.add(e.m); u.assis = true; e.m.position.set(e.siege.x, u.hanche ? ASSISE - u.hanche : -.3, e.siege.z); e.m.rotation.y = 0; }
   };
-  const asseoir = (e, dt, t) => {
-    const o = e.m.userData.os, s = e.siege; animer(e.m, 0, dt, t); o.corps.rotation.x = -.1;
-    for (const [n, c] of [['G', 1], ['D', -1]]) { o['jambe' + n].rotation.set(-1.42, 0, c * .07); o['genou' + n].rotation.x = .75; o['bras' + n].rotation.set(s.volant ? -.92 : -.45, 0, c * .06); o['coude' + n].rotation.x = s.volant ? -.62 : -.85; }
-    o.tete.rotation.y = s.volant ? Math.sin(t * .7) * .08 : Math.sin(t * .6 + s.z * 3) * .45;
-  };
-  const debout = e => { const u = e.m.userData, o = u.os; scene.add(e.m); u.assis = false; o.tete.rotation.set(0, 0, 0); for (const n of ['G', 'D']) { o['bras' + n].rotation.set(0, 0, 0); o['coude' + n].rotation.set(0, 0, 0); } };
   const descendre = () => {
     for (const e of eux) {
-      debout(e); const p = auMonde(e.siege.pied); e.x = p[0]; e.z = p[1]; e.cap = patrouille.cap + Math.sign(e.siege.x) * Math.PI / 2; e.v = 0; e.la = false;
+      lever(e.m, scene); const p = auMonde(e.siege.pied); e.x = p[0]; e.z = p[1]; e.cap = patrouille.cap + Math.sign(e.siege.x) * Math.PI / 2; e.v = 0; e.la = false;
       e.pas = e.siege.x > 0 ? [auMonde([1.4, 3]), auMonde([-1.2, 3.1])] : []; e.pas.push([e.but.x, e.but.z]); // le conducteur contourne le capot
       e.attente = e.siege.volant ? 0 : e.siege.z < -.5 ? .7 : .35; e.m.position.set(e.x, e.but.y, e.z); e.m.rotation.y = e.cap;
     }
@@ -36,12 +38,12 @@ export function creerTrajet({ patrouille, scene, camera, places, moi, premiere, 
   /** Remet tout en ordre, sans lancer la suite. */
   T.ranger = () => {
     if (!T.actif) return; T.actif = false; voile.style.opacity = 0; patrouille.remettre();
-    for (const e of eux) { debout(e); e.m.position.set(e.but.x, e.but.y, e.but.z); e.m.rotation.y = e.but.cap; e.m.visible = true; }
+    for (const e of eux) { lever(e.m, scene); e.m.position.set(e.but.x, e.but.y, e.but.z); e.m.rotation.y = e.but.cap; e.m.visible = true; }
   };
   T.avancer = (dt, t) => {
     t0 += dt;
-    if (phase === 'route') { for (const e of eux) asseoir(e, dt, t); if (patrouille.etat !== 'roule') { phase = 'voile'; t0 = -.35; } }
-    else if (phase === 'voile') { for (const e of eux) asseoir(e, dt, t); if (t0 >= VOILE) { descendre(); phase = 'pied'; t0 = 0; } }
+    if (phase === 'route') { for (const e of eux) asseoir(e, animer, dt, t); if (patrouille.etat !== 'roule') { phase = 'voile'; t0 = -.35; } }
+    else if (phase === 'voile') { for (const e of eux) asseoir(e, animer, dt, t); if (t0 >= VOILE) { descendre(); phase = 'pied'; t0 = 0; } }
     else {
       let reste = 0;
       for (const e of eux) {
