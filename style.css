@@ -85,7 +85,8 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #
 #viseur{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0f1d4599;pointer-events:none}#viseur.pret{background:#f2c418}
 #menu section{display:grid;gap:12px}#menu h2{font:700 24px/1.1 var(--t)}#choix-role,#choix-mode{display:grid;gap:9px}
 #menu .mode{background:#26407f;border:3px solid #0000}#menu .mode:hover{background:#3557a8}#menu .mode[aria-pressed=true]{border-color:#f2c418}
-.discret{background:none;min-height:44px;padding:8px 0;font-size:18px;justify-self:start;color:var(--ciel);text-decoration:underline;text-underline-offset:3px}.discret:hover{background:none;color:#fff}.discret:disabled{background:none;opacity:.5}#retour{text-decoration:none}#retour span{text-decoration:underline;text-underline-offset:3px}.discret b{font-size:28px;line-height:.6}
+#choix-perso{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}#menu .portrait{display:block;padding:0;overflow:hidden;background:#26407f;border:3px solid #0000}#menu .portrait:hover{background:#3557a8}#menu .portrait[aria-pressed=true]{border-color:#f2c418}.portrait img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}.portrait span{display:block;padding:7px 2px;font:700 17px/1.1 var(--t);text-align:center}
+.discret{background:none;min-height:44px;padding:8px 0;font-size:18px;justify-self:start;color:var(--ciel);text-decoration:underline;text-underline-offset:3px}.discret:hover{background:none;color:#fff}.discret:disabled{background:none;opacity:.5}#retour,#retour-perso{text-decoration:none}:is(#retour,#retour-perso) span{text-decoration:underline;text-underline-offset:3px}.discret b{font-size:28px;line-height:.6}
 .ecran{position:fixed;inset:0;z-index:7;background:#0a1433e0;display:flex;padding:14px;overflow:auto}
 .ecran section{margin:auto;width:min(460px,100%);background:var(--nuit);border-radius:14px;padding:22px 24px;display:grid;gap:10px}
 .ecran h2{font:800 36px/1.05 var(--t)}.ecran h3{margin:6px 0 0;font:700 19px/1.2 var(--t);color:var(--ciel)}
@@ -137,7 +138,7 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #
 @media(min-width:701px) and (max-width:1250px){#consigne{left:322px;right:210px;translate:none;margin-inline:auto;width:fit-content;max-width:none}#hud.controle #consigne{left:16px;right:16px}}
 /* Téléphone tenu à l'horizontale : tout se range sur les côtés, la carte à gauche de ses boutons. */
 @media(max-height:480px){
- #menu{gap:8px;padding:12px 20px;justify-content:flex-start}#menu h1{font-size:28px}#version{margin-top:-5px;font-size:15px}#menu section{gap:7px}#menu .mode{padding:6px 12px}#menu .mode strong{font-size:19px}#menu .mode span{margin-top:1px;font-size:14px;line-height:1.25}#retour{min-height:36px;padding:2px 0}
+ #menu{gap:8px;padding:12px 20px;justify-content:flex-start}#menu h1{font-size:28px}#version{margin-top:-5px;font-size:15px}#menu section{gap:7px}#menu .mode{padding:6px 12px}#menu .mode strong{font-size:19px}#menu .mode span{margin-top:1px;font-size:14px;line-height:1.25}#retour,#retour-perso{min-height:36px;padding:2px 0}
  #plan{width:108px;height:108px;top:10px;right:10px}#menu-jeu{right:128px;top:10px}#armement{right:128px;top:62px}#armes{right:240px;top:62px}
  body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #menu-jeu{right:10px;top:10px}#hud.controle #armement{right:10px;top:62px}#hud.controle #armes{right:128px;top:62px}#hud.controle #actions{top:114px}
  #objectifs{top:10px;left:10px}#consigne{left:190px;right:250px;top:10px;translate:none;margin-inline:auto;width:fit-content;max-width:none;font-size:17px}
@@ -147,3 +148,5 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #
 @media(max-height:480px) and (pointer:coarse){
  #dialogue{bottom:14px;width:calc(100% - 310px)}#actions{right:114px;bottom:26px}.gaucher #actions{right:auto;left:114px}#hud:not(.controle):has(#dialogue:not([hidden])) #actions{right:10px;bottom:120px}.gaucher #hud:not(.controle):has(#dialogue:not([hidden])) #actions{right:auto;left:10px}#hud.controle #actions{right:10px;left:auto;bottom:auto}
 }
+@media(max-height:480px){#menu #choix-perso{width:min(100%,300px)}}
+@media(max-height:480px){#menu:has(#etape-1[hidden]) :is(h1,#version){display:none}#menu h2{font-size:21px}}

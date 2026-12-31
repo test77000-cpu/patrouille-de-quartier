@@ -20,7 +20,7 @@ Puis ouvrir http://localhost:8000
 
 ## Personnages
 
-À l'accueil, on choisit son personnage, puis le mode :
+À l'accueil, on choisit son personnage (l'un des trois gendarmes), puis son rôle, puis le mode. N'importe quel personnage peut tenir n'importe quel rôle :
 
 - **Chef de patrouille** : il mène la patrouille et pose les questions.
 - **Gendarme en appui** : il surveille la personne contrôlée et passe les menottes.
@@ -44,7 +44,7 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Aller directement à un contrôle (liste en haut à gauche) | 1 à 4 ou clic |
 | Replacer les gendarmes (mode difficile) | R |
 | Couper le son | M |
-| Menu de la partie : reprendre, recommencer, changer de personnage, réglages | P ou Échap |
+| Menu de la partie : reprendre, recommencer, changer de personnage ou de rôle, réglages | P ou Échap |
 | Passer le tutoriel | Entrée |
 
 Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder (ou l'inverse, dans les réglages).

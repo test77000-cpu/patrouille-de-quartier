@@ -73,20 +73,29 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.22</p>
+  <p id="version">Version 2.23</p>
   <p id="charge">Chargement…</p>
   <section id="etape-1">
-    <h2 id="role-titre">1. Ton personnage</h2>
+    <h2 id="perso-titre">1. Ton personnage</h2>
+    <div id="choix-perso" role="group" aria-labelledby="perso-titre">
+      <button class="portrait" id="perso-chef" aria-label="Gendarme 1, homme aux cheveux bruns" aria-pressed="true" disabled><img alt=""><span>Gendarme 1</span></button>
+      <button class="portrait" id="perso-collegue_d" aria-label="Gendarme 2, homme aux cheveux noirs" aria-pressed="false" disabled><img alt=""><span>Gendarme 2</span></button>
+      <button class="portrait" id="perso-collegue_g" aria-label="Gendarme 3, femme blonde" aria-pressed="false" disabled><img alt=""><span>Gendarme 3</span></button>
+    </div>
+    <button class="discret" id="ouvrir-reglages" disabled>Réglages et touches</button>
+  </section>
+  <section id="etape-2" hidden>
+    <button class="discret" id="retour-perso" aria-label="Changer de personnage"><b aria-hidden="true">‹</b><span></span></button>
+    <h2 id="role-titre">2. Ton rôle</h2>
     <div id="choix-role" role="group" aria-labelledby="role-titre">
       <button class="mode" id="role-chef" aria-pressed="true" disabled><strong>Chef de patrouille</strong><span>Tu poses les questions et tu donnes les ordres à l'appui.</span></button>
       <button class="mode" id="role-appui" aria-pressed="false" disabled><strong>Gendarme en appui</strong><span>Tu surveilles la personne contrôlée. En cas de danger, tu sors le Taser et tu passes les menottes.</span></button>
       <button class="mode" id="role-couverture" aria-pressed="false" disabled><strong>Gendarme en couverture</strong><span>Tu surveilles les alentours, la porte ou l'avant de la voiture.</span></button>
     </div>
-    <button class="discret" id="ouvrir-reglages" disabled>Réglages et touches</button>
   </section>
-  <section id="etape-2" hidden>
-    <button class="discret" id="retour" aria-label="Changer de personnage"><b aria-hidden="true">‹</b><span></span></button>
-    <h2 id="mode-titre">2. Le mode</h2>
+  <section id="etape-3" hidden>
+    <button class="discret" id="retour" aria-label="Changer de rôle"><b aria-hidden="true">‹</b><span></span></button>
+    <h2 id="mode-titre">3. Le mode</h2>
     <div id="choix-mode" role="group" aria-labelledby="mode-titre">
       <button class="mode" id="facile" aria-pressed="true" disabled><strong>Mode facile</strong><span></span></button>
       <button class="mode" id="difficile" aria-pressed="false" disabled><strong>Mode difficile</strong><span></span></button>
@@ -100,7 +109,7 @@
     <h2 id="pause-titre">Partie en pause</h2>
     <button id="reprendre">Reprendre</button>
     <button class="second" id="recommencer">Recommencer</button>
-    <button class="second" id="changer">Changer de personnage</button>
+    <button class="second" id="changer">Changer de personnage ou de rôle</button>
     <button class="second" id="pause-reglages">Réglages et touches</button>
   </section>
 </div>
@@ -114,7 +123,7 @@
     <h3 id="b-titre-erreurs"></h3>
     <ul class="b-liste" id="b-erreurs"></ul>
     <button id="rejouer">Rejouer</button>
-    <button class="second" id="changer-2">Changer de personnage</button>
+    <button class="second" id="changer-2">Changer de personnage ou de rôle</button>
     <button class="second" id="rester">Rester dans le quartier</button>
   </section>
 </div>

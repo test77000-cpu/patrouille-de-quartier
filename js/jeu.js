@@ -77,6 +77,8 @@ for (const g of collegues) g.p = g.avant;
    moi : gendarme dirigé par les touches et suivi par la caméra (le chef lui-même, ou une fiche liée au collègue g). */
 const ROLES = { chef: null, appui: -1, couverture: 1 }; // côté du collègue
 let role = 'chef', moi = joueur;
+/* Apparence : chaque place (chef, couverture, appui) a son gendarme habituel ; le personnage choisi prend la place du rôle joué, et celui qu'il remplace prend la sienne. */
+const PERSOS = ['chef', 'collegue_d', 'collegue_g'], places = [joueur, ...collegues], corps = places.map(q => q.m); let perso = 'chef';
 const seconde = () => moi !== joueur, equipe = () => [joueur.p, ...collegues.map(g => g.avant)];
 /** Les deux autres gendarmes (seulement s'ils sont assez près, quand on ne joue pas le chef). */
 const compagnons = () => equipe().filter(p => p !== moi.p && (!seconde() || Math.hypot(p.x - moi.p.x, p.z - moi.p.z) < 9));
@@ -91,10 +93,10 @@ const gens = HABITANTS.map(h => {
   return { role: 'Habitant', ...h, m, repere, li, fait: false, geste: 0, photo };
 });
 /** La photo de la carte est une vraie photo du modèle 3D : elle suivra les modèles Blender. */
-function portrait(m) {
+function portrait(m, champ = 16) {
   const s = new THREE.Scene(), y = m.userData.taille ? m.userData.taille + .055 : 1.7; s.background = new THREE.Color('#dfe6ea'); lumieres(s).position.set(1, 1.5, 3); s.environmentIntensity = 1;
   s.add(m); m.updateMatrixWorld(true);
-  const c = new THREE.PerspectiveCamera(m.userData.taille ? 16 : 22, .75, .1, 10); c.position.set(0, y + .02, 1.75); c.lookAt(0, y, 0);
+  const c = new THREE.PerspectiveCamera(m.userData.taille ? champ : 22, .75, .1, 10); c.position.set(0, y + .02, 1.75); c.lookAt(0, y, 0);
   rendu.setPixelRatio(1); rendu.setSize(360, 480, false); rendu.render(s, c); s.remove(m); return $('vue').toDataURL('image/png');
 }
 
@@ -185,12 +187,20 @@ function choisirMode(m) {
 }
 for (const m of ['facile', 'difficile']) $(m).onclick = () => choisirMode(m);
 $('jouer').onclick = () => { commencer(mode); if (!tactile) verrouiller(); };
-/** Accueil : 1 = le personnage, 2 = le mode, puis Jouer. */
-function etapeMenu(n) { $('etape-1').hidden = n !== 1; $('etape-2').hidden = n !== 2; $('menu').scrollTop = 0; }
-$('retour').onclick = () => { etapeMenu(1); $('role-' + role).focus(); };
+/** Accueil : 1 = le personnage, 2 = le rôle, 3 = le mode, puis Jouer. */
+function etapeMenu(n) { for (const k of [1, 2, 3]) $('etape-' + k).hidden = n !== k; $('menu').scrollTop = 0; }
+$('retour-perso').onclick = () => { etapeMenu(1); $('perso-' + perso).focus(); };
+$('retour').onclick = () => { etapeMenu(2); $('role-' + role).focus(); };
 const NOM_ROLE = { chef: 'Chef de patrouille', appui: 'Gendarme en appui', couverture: 'Gendarme en couverture' };
+function choisirPerso(n) {
+  perso = PERSOS.includes(n) ? n : 'chef'; for (const k of PERSOS) $('perso-' + k).setAttribute('aria-pressed', k === perso);
+  $('retour-perso').lastElementChild.textContent = $('perso-' + perso).textContent.trim(); try { localStorage.setItem('perso', perso); } catch { /* choix non conservé */ }
+  choisirRole(role);
+}
+PERSOS.forEach((n, k) => { $('perso-' + n).firstElementChild.src = portrait(corps[k], 22); scene.add(corps[k]); $('perso-' + n).onclick = () => { choisirPerso(n); etapeMenu(2); $('role-' + role).focus(); }; });
 function choisirRole(r) {
   role = r in ROLES ? r : 'chef'; const g = collegues.find(c => c.cote === ROLES[role]);
+  const ordre = [...corps], a = PERSOS.indexOf(perso), b = places.indexOf(g ?? joueur); [ordre[a], ordre[b]] = [ordre[b], ordre[a]]; places.forEach((q, k) => { q.m = ordre[k]; });
   moi = g ? { g, m: g.m, p: g.avant, vy: 0, vitesse: 0, cap: 0 } : joueur; for (const n in enMain) moi.m.userData.os.mainD.add(enMain[n]);
   for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
   $('facile').lastElementChild.textContent = g ? 'Un anneau jaune te montre où te placer. Arrête-toi, puis confirme que tu es en place.' : 'Les autres gendarmes se placent automatiquement.';
@@ -198,7 +208,7 @@ function choisirRole(r) {
   $('retour').lastElementChild.textContent = NOM_ROLE[role];
   try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
 }
-for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(2); $('jouer').focus(); };
+for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(3); $('jouer').focus(); };
 function commencer(m) {
   choisirMode(m); etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = $('menu-jeu').hidden = false; $('aide').hidden = !!document.pointerLockElement; document.activeElement?.blur(); ouvrirSon();
   if (!reglages.tuto) lancerTuto();
@@ -1437,7 +1447,7 @@ function ouvrirReglages() { retourReglages = ecran; montrer('reglages'); }
 $('menu-jeu').onclick = ouvrirMenu; $('reprendre').onclick = $('rester').onclick = reprendre;
 $('ouvrir-reglages').onclick = $('pause-reglages').onclick = ouvrirReglages; $('fermer-reglages').onclick = fermerEcran;
 for (const id of ['recommencer', 'rejouer']) $(id).onclick = () => { nouvellePartie(true); if (!tactile) verrouiller(); };
-for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); $('role-' + role).focus(); };
+for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); $('perso-' + perso).focus(); };
 
 function garderReglages() { try { localStorage.setItem('reglages', JSON.stringify(reglages)); } catch { /* réglages non conservés */ } }
 function appliquerReglages() {
@@ -1494,9 +1504,10 @@ function nouvellePartie(jouer) {
 
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: enPartie(), mode, role, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: enPartie(), mode, role, perso, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
-  let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } choisirRole(qui);
+  let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } role = qui in ROLES ? qui : 'chef';
+  let quiEst = d.perso; try { quiEst ??= localStorage.getItem('perso'); } catch { /* premier personnage par défaut */ } choisirPerso(quiEst);
   if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => { g.fait = !!d.faits?.[i]; if (g.fait && !g.siege) { g.statut = 'parti'; g.m.visible = false; g.o.x = g.o.z = 1e4; } }); if (fini('voiture')) depart.disparaitre(); majObjectifs(); commencer(d.mode); }
   let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
   let niveau = d.mode; try { niveau ??= localStorage.getItem('mode'); } catch { /* mode facile */ } if (!enPartie()) choisirMode(niveau);
@@ -1504,4 +1515,4 @@ function demarrer(d = {}) {
 }
 chaud?.ready ? chaud.ready(d => demarrer(d ?? {})) : demarrer(chaud?.data ?? {});
 // Accès pour les tests et la console
-window.jeu = { nouvellePartie, montrer, conseiller3, consigne, get enPause() { return enPause; }, get tuto() { return tuto; }, get ecran() { return ecran; }, reglages, get moi() { return moi; }, get role() { return role; }, choisirRole, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, riposte, allerA, libre, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
+window.jeu = { nouvellePartie, montrer, conseiller3, consigne, get enPause() { return enPause; }, get tuto() { return tuto; }, get ecran() { return ecran; }, reglages, get moi() { return moi; }, get role() { return role; }, choisirRole, get perso() { return perso; }, choisirPerso, get controle() { return controle; }, get conduite() { return conduite; }, depart, demander, patrouille, get zoom() { return zoom; }, afficher, embarquer, rendu, scene, camera, cadre, voiture, placeJoueur, VOITURE, get mode() { return mode; }, get dispositif() { return dispositif; }, get plan() { return plan; }, get refCap() { return refCap; }, riposte, allerA, libre, get audio() { return audio?.state; }, get fautes() { return fautes; }, joueur, collegues, gens, obstacles, LIMITE, get etat() { return etat; }, get formation() { return formation; }, get premiere() { return premiere; }, get arme() { return arme; }, prendre, tirer, interpeller, get lacet() { return lacet; }, set lacet(v) { lacet = v; }, set tangage(v) { tangage = v; }, libre };
