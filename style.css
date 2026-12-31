@@ -64,6 +64,9 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 #erreur section{background:#fff;color:#14224a;border:8px solid var(--rouge);border-radius:14px;padding:26px 30px;width:min(560px,100%);display:grid;gap:16px;justify-items:start;animation:secouer .4s}
 #erreur h2{font:800 52px/1 var(--t);color:#c3202d}#erreur p{font-size:19px;user-select:text}
 @keyframes secouer{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+#voile{position:fixed;inset:0;background:#0a1433;opacity:0;pointer-events:none}
+#passer-trajet{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));translate:-50% 0;min-height:48px;padding:9px 18px;font-size:19px;background:var(--nuit);white-space:nowrap}#passer-trajet:hover{background:#26407f}@media(hover:none){#passer-trajet kbd{display:none}}
+body[data-etat=trajet] :is(#objectifs,#plan,#reperes,#fleche,#aide,#manette,#saut,#armement,#armes,#actions,#dialogue){display:none}
 #fautes{margin-top:9px;color:#ffb3b8;font-weight:600;font-size:16px}
 #placement{position:fixed;inset:0;z-index:4;background:#0a1433f5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:12px;overflow:auto}
 #placement h2{font:800 32px/1.05 var(--t);text-align:center}

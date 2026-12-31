@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/GLTFLoader.js';
 
 const PERSONNES = ['chef', 'collegue_d', 'collegue_g', 'immeuble', 'place', 'conducteur', 'passager'];
+const VOITURE = 'patrouille'; // voiture de gendarmerie
 const TEXTURES = ['herbe', 'bitume', 'pave', 'dalle', 'facade', 'herbe_n', 'bitume_n', 'pave_n', 'dalle_n', 'enduit_n'];
 const modeles = {}, textures = {};
 /** Vrai si les modèles Blender sont prêts ; sinon le jeu garde ses modèles simples. */
@@ -12,7 +13,7 @@ export const decor = nom => (modeles.decor.getObjectByName(nom) ?? modeles.armes
 
 /** Charge tout ; avancement(0..1) est appelé au fil des octets reçus. */
 export async function charger(avancement) {
-  const recu = {}, taille = { decor: 2e6, armes: 6e5 }, noms = [...PERSONNES, 'decor', 'armes'];
+  const recu = {}, taille = { decor: 2e6, armes: 6e5, [VOITURE]: 3.2e6 }, noms = [...PERSONNES, 'decor', 'armes', VOITURE];
   const suivi = () => avancement(Math.min(1, noms.reduce((s, n) => s + (recu[n] ?? 0), 0) / noms.reduce((s, n) => s + (taille[n] ?? 1.1e6), 0)));
   // Les images des .glb passent par des balises <img> (blob:) : fetch(blob:) est interdit dans certains cadres.
   const lire = new GLTFLoader().register(p => { p.textureLoader = new THREE.TextureLoader(p.options.manager); return { name: 'images' }; });
@@ -114,6 +115,21 @@ export function personnage(nom, ecart = .05) {
     for (const [o, p, q, r] of liens) o.quaternion.copy(p).multiply(q).multiply(r);
     maj.call(this, true);
   };
+  return g;
+}
+
+/* ---------- Voiture de gendarmerie ---------- */
+/** Voiture vitrée, sièges visibles. userData.rouler(distance, braquage) fait tourner les roues. */
+export function voitureGendarmerie() {
+  const g = new THREE.Group(), r = modeles[VOITURE], roues = []; g.add(r);
+  r.traverse(o => {
+    if (!o.isMesh) return; const m = o.material; o.castShadow = o.receiveShadow = m.name !== 'verre' && !m.name.startsWith('texte'); if (m.map) m.map.anisotropy = 8;
+    if (m.name === 'verre') { o.renderOrder = 2; m.depthWrite = false; } else if (m.name.startsWith('texte')) { o.renderOrder = 1; m.depthWrite = false; }
+    if (m.name === 'caisse') m.alphaTest = .5;
+  });
+  const caisse = r.getObjectByName('patrouille_caisse'), dedans = new THREE.Mesh(caisse.geometry, new THREE.MeshBasicMaterial({ map: caisse.material.map, alphaTest: .5, color: '#1b1e25', side: THREE.BackSide })); caisse.add(dedans); // garniture sombre, vue par les vitres
+  for (const n of ['avg', 'avd', 'arg', 'ard']) { const o = r.getObjectByName('patrouille_roue_' + n); o.rotation.order = 'YXZ'; roues.push(o); }
+  g.userData.rouler = (d, braque = 0) => roues.forEach((o, i) => { o.rotation.x += d / .377; if (i < 2) o.rotation.y = braque; });
   return g;
 }
 

@@ -1,6 +1,6 @@
 # Patrouille de quartier
 
-Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur.
+Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
 
 ## Lancer le jeu
 
@@ -71,6 +71,8 @@ export MAKEHUMAN_DATA=...    # dossier data de MakeHuman
 python blender/preparer.py "$MAKEHUMAN_DATA"
 python blender/meshy_1_texture.py modele.glb chef   # ou collegue_d, collegue_g : modèles créés avec Meshy (fichiers d'origine dans la Release « modeles-meshy »)
 python blender/meshy_2_squelette.py chef
+python blender/meshy_voiture_1.py voiture.glb        # voiture de gendarmerie, créée avec Meshy (même Release)
+python blender/meshy_voiture_2.py
 python blender/personnages.py immeuble   # ou place, conducteur, passager
 python blender/decor.py
 python blender/armes.py
@@ -81,4 +83,4 @@ Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles
 
 ## Crédits
 
-Les trois gendarmes : modèles 3D créés avec [Meshy](https://www.meshy.ai), puis adaptés pour ce jeu. Les autres personnages (corps, visages, cheveux, vêtements et chaussures) : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.
+Les trois gendarmes et leur voiture : modèles 3D créés avec [Meshy](https://www.meshy.ai), puis adaptés pour ce jeu. Les autres personnages (corps, visages, cheveux, vêtements et chaussures) : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.

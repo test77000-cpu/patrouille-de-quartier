@@ -83,12 +83,14 @@ export function creerVoitureControlee(scene) {
   return { m, o, motif: null };
 }
 
-/** Voiture de gendarmerie, garée le long de la route. Ses obstacles sont trois cercles, qui la suivent quand elle roule. */
+/** Place de la voiture de gendarmerie au début des contrôles : au bord de la place, à gauche de la patrouille. */
+export const GARAGE = { x: -5.5, z: 14, cap: -Math.PI * .75 };
+/** Voiture de gendarmerie. Ses obstacles sont trois cercles, qui la suivent quand elle roule. */
 export function creerPatrouille(scene) {
-  const x = -5.6, z = 39.3, m = M.creerVoiture('#1c3c86', true); m.position.set(x, 0, z); m.rotation.y = Math.PI / 2; scene.add(m);
+  const { x, z, cap } = GARAGE, m = M.creerVoiture('#1c3c86', true); m.position.set(x, 0, z); m.rotation.y = cap; scene.add(m);
   const gyro = []; m.traverse(o => { if (o.isMesh && o.material.name === 'gyro') { o.material = o.material.clone(); gyro.push(o.material); } });
-  const lueur = new THREE.PointLight('#3b7bff', 0, 9); lueur.position.set(0, 2.3, -.3); m.add(lueur);
-  const ronds = [-1, 0, 1].map(i => ({ x: x + i * 1.35, z, r: .95, h: 1.6 })); obstacles.push(...ronds);
+  const lueur = new THREE.PointLight('#3b7bff', 0, 9); lueur.position.set(0, 2.3, -.5); m.add(lueur);
+  const ronds = [-1, 0, 1].map(i => ({ x: x + Math.sin(cap) * i * 1.35, z: z + Math.cos(cap) * i * 1.35, r: .95, h: 1.6 })); obstacles.push(...ronds);
   return { m, gyro, lueur, ronds };
 }
 

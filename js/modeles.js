@@ -273,9 +273,10 @@ export function creerJardiniere() {
 }
 let verreFonce;
 export function creerVoiture(c, gendarmerie = false) {
+  if (gendarmerie && B.pret) return B.voitureGendarmerie();
   if (B.pret) {
     const g = new THREE.Group(), T = { carrosserie: c, verre: verreFonce ??= new THREE.MeshStandardMaterial({ color: '#141b22', roughness: .06, metalness: .4, transparent: true, opacity: .86, side: THREE.DoubleSide }) };
-    for (const n of ['voiture', 'voiture_vitres_av', ...gendarmerie ? ['voiture_gyro'] : []]) { const o = B.copie(n, T); o.position.z = .165; g.add(o); }
+    for (const n of ['voiture', 'voiture_vitres_av']) { const o = B.copie(n, T); o.position.z = .165; g.add(o); }
     g.scale.setScalar(.94); return g;
   }
   const g = new THREE.Group();

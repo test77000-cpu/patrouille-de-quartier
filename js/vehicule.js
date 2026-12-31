@@ -1,4 +1,4 @@
-// Voiture de gendarmerie : elle cherche son chemin toute seule et vient se garer près d'une interpellation.
+// Voiture de gendarmerie : elle amène la patrouille, puis cherche son chemin toute seule et vient se garer près d'une interpellation.
 import { obstacles, creerPatrouille } from './monde.js';
 
 const LARGE = 1.3, X0 = -31, Z0 = -27, NX = 63, NZ = 70; // demi-largeur de passage ; grille d'un mètre
@@ -8,7 +8,20 @@ const dur = (x, z) => (Math.abs(x) < 18 && Math.abs(z) < 18) || (x < -18 && x > 
 
 export function creerVehicule(scene) {
   const { m, gyro, lueur, ronds } = creerPatrouille(scene), v = { m, x: m.position.x, z: m.position.z, cap: m.rotation.y, etat: 'garee', vitesse: 0, passagers: [] };
-  let route = null, s = 0, attente = 0;
+  let route = null, s = 0, attente = 0, braque = 0;
+  /** Prend la route qui passe par ces points ; max : vitesse en ligne droite. */
+  const rouler = (tendu, max = 8) => {
+    let pts = [tendu[0]]; // virages arrondis : on garde au plus 5 m de part et d'autre de chaque angle, puis on coupe les coins
+    for (let i = 1; i < tendu.length; i++) { const a = tendu[i - 1], b = tendu[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (L > 10) pts.push(f(5 / L), f(1 - 5 / L)); pts.push(b); }
+    for (let n = 0; n < 4; n++) { const q = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; q.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } q.push(pts[pts.length - 1]); pts = q; }
+    const cumul = [0]; for (let i = 1; i < pts.length; i++) cumul.push(cumul[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    route = { pts, cumul, max, L: cumul[cumul.length - 1] }; s = 2; attente = 0; v.etat = 'roule';
+  };
+  /** Trajet du début de partie : la route vers l'est, puis l'allée jusqu'à la place. */
+  v.trajet = () => {
+    const { x, z, cap } = debut, X = .4, ex = x + Math.sin(cap) * 1.3, ez = z + Math.cos(cap) * 1.3, k = (X - ex) / Math.sin(cap); // l'angle est sur l'allée, dans l'axe de la place de stationnement
+    rouler([[-46, 36.9], [X, 36.9], [X, ez + k * Math.cos(cap)], [ex, ez]], 11); v.calme = true; v.vitesse = 9; v.avancer(0, 0, []);
+  };
   /** gens : cercles { x, z, r } à ne pas approcher. */
   const passe = (x, z, l, gens) => {
     for (const o of obstacles) {
@@ -44,11 +57,7 @@ export function creerVehicule(scene) {
     const brut = []; for (let i = mieux.i; i >= 0; i = avant[i]) brut.unshift([X(i), Z(i)]);
     const droit = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k <= L; k += .4) if (!passe(a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L, LARGE - .05, gens)) return false; return true; };
     const tendu = [[v.x - dx * 2, v.z - dz * 2], [dep.x, dep.z]]; for (let i = 0; i < brut.length - 1;) { let j = brut.length - 1; while (j > i + 1 && !droit(brut[i], brut[j])) j--; tendu.push(brut[j]); i = j; }
-    let pts = [tendu[0]]; // virages arrondis : on garde au plus 5 m de part et d'autre de chaque angle, puis on coupe les coins
-    for (let i = 1; i < tendu.length; i++) { const a = tendu[i - 1], b = tendu[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), f = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; if (L > 10) pts.push(f(5 / L), f(1 - 5 / L)); pts.push(b); }
-    for (let n = 0; n < 4; n++) { const q = [pts[0]]; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; q.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]); } q.push(pts[pts.length - 1]); pts = q; }
-    const cumul = [0]; for (let i = 1; i < pts.length; i++) cumul.push(cumul[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    route = { pts, cumul, L: cumul[cumul.length - 1] }; s = 2; attente = 0; v.etat = 'roule'; return true;
+    rouler(tendu); return true;
   };
   const point = d => { const { pts, cumul, L } = route; d = Math.max(0, Math.min(L, d)); let i = 1; while (i < pts.length - 1 && cumul[i] < d) i++; const t = (d - cumul[i - 1]) / (cumul[i] - cumul[i - 1] || 1), a = pts[i - 1], b = pts[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
   /** pietons : { x, z } devant lesquels la voiture s'arrête. */
@@ -56,21 +65,22 @@ export function creerVehicule(scene) {
     if (v.etat === 'roule') {
       const reste = route.L - 1.3 - s, devant = [2.6, 4].map(d => [v.x + Math.sin(v.cap) * d, v.z + Math.cos(v.cap) * d]), bloque = pietons.some(p => devant.some(q => Math.hypot(p.x - q[0], p.z - q[1]) < 1.7));
       const [ax, az] = point(s + 1.3), [lx, lz] = point(s + 6), virage = Math.abs(angle(Math.atan2(lx - ax, lz - az) - v.cap)); // ralentit avant les virages
-      const but = bloque ? 0 : Math.min(8, Math.sqrt(Math.max(0, 5 * reste)) + .25, 8 - Math.min(4.5, virage * 5)); v.vitesse += Math.max(-7 * dt, Math.min(3.5 * dt, but - v.vitesse));
-      s += v.vitesse * dt; attente = bloque ? attente + dt : 0;
+      const but = bloque ? 0 : Math.min(route.max, Math.sqrt(Math.max(0, 5 * reste)) + .25, route.max - Math.min(route.max - 3.5, virage * route.max * .625)); v.vitesse += Math.max(-7 * dt, Math.min(3.5 * dt, but - v.vitesse));
+      const cap = v.cap; s += v.vitesse * dt; attente = bloque ? attente + dt : 0;
       const a = point(s + 1.3), b = point(s - 1.3); v.x = (a[0] + b[0]) / 2; v.z = (a[1] + b[1]) / 2; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > .3) v.cap = Math.atan2(a[0] - b[0], a[1] - b[1]);
-      if (reste < .05 || attente > 5) { v.etat = 'arrivee'; v.vitesse = 0; }
+      if (dt) { braque += (Math.max(-.5, Math.min(.5, angle(v.cap - cap) * 2.7 / Math.max(.02, v.vitesse * dt))) - braque) * Math.min(1, dt * 8); m.userData.rouler?.(v.vitesse * dt, braque); }
+      if (reste < .05 || attente > 5) { v.etat = v.calme ? 'garee' : 'arrivee'; v.vitesse = 0; }
       m.position.set(v.x, 0, v.z); m.rotation.y = v.cap; ronds.forEach((o, i) => { o.x = v.x + Math.sin(v.cap) * (i - 1) * 1.35; o.z = v.z + Math.cos(v.cap) * (i - 1) * 1.35; });
     }
-    const feu = v.etat !== 'garee' && Math.sin(t * 13) > 0; gyro.forEach(g => g.emissiveIntensity = feu ? 3 : .4); lueur.intensity = feu ? 5 : 0;
+    const feu = v.etat !== 'garee' && !v.calme && Math.sin(t * 13) > 0; gyro.forEach(g => g.emissiveIntensity = feu ? 3 : .4); lueur.intensity = feu ? 5 : 0;
     m.position.y = v.vitesse ? Math.sin(t * 23) * .006 : 0;
   };
   /** Pied de la portière arrière, du côté de p. */
   const portiere = (c, p, d = 1.55) => { const cx = Math.cos(c.cap), sx = Math.sin(c.cap), cote = Math.sign((p.x - c.x) * cx - (p.z - c.z) * sx) || 1; return [c.x + cx * cote * d - sx * .75, c.z - sx * cote * d - cx * .75, cote]; };
   v.portiere = (p, d) => portiere(v, p, d);
   const debut = { x: v.x, z: v.z, cap: v.cap }, places = ronds.map(o => ({ x: o.x, z: o.z }));
-  /** Nouvelle partie : la voiture est de nouveau garée le long de la route. */
-  v.remettre = () => { Object.assign(v, debut, { etat: 'garee', vitesse: 0, passagers: [] }); route = null; s = attente = 0; m.position.set(v.x, 0, v.z); m.rotation.y = v.cap; ronds.forEach((o, i) => Object.assign(o, places[i])); };
+  /** Nouvelle partie : la voiture est de nouveau garée au bord de la place. */
+  v.remettre = () => { Object.assign(v, debut, { etat: 'garee', vitesse: 0, passagers: [], calme: false }); route = null; s = attente = braque = 0; m.userData.rouler?.(0); m.position.set(v.x, 0, v.z); m.rotation.y = v.cap; ronds.forEach((o, i) => Object.assign(o, places[i])); };
   return v;
 }
 
