@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw
 from mathutils.kdtree import KDTree
 import numpy as np, math, bmesh, bpy
 from mathutils import Vector, Matrix
-import __main__ as P                       # outils communs de personnages.py (lancé comme programme principal)
+import __main__ as P                       # outils communs du programme principal (personnages.py ou meshy_1_texture.py)
 V=Vector
 def grenade(d,x,y,r,c):
     """grenade enflammée stylisée : une boule et une gerbe de flammes"""

@@ -69,14 +69,16 @@ Il faut Blender 5.2 (module Python `bpy`, plus `numpy` et `pillow`), l'extension
 export MPFB_EXTENSIONS=...   # dossier contenant user_default/mpfb (le dossier src/mpfb de MPFB)
 export MAKEHUMAN_DATA=...    # dossier data de MakeHuman
 python blender/preparer.py "$MAKEHUMAN_DATA"
-python blender/personnages.py chef   # ou collegue_d, collegue_g, immeuble, place, conducteur, passager
+python blender/meshy_1_texture.py modele.glb chef   # chef : modèle créé avec Meshy (fichier d'origine dans la Release « modeles-meshy »)
+python blender/meshy_2_squelette.py chef
+python blender/personnages.py collegue_d   # ou collegue_g, immeuble, place, conducteur, passager
 python blender/decor.py
 python blender/armes.py
 python blender/marche.py 07_12.bvh > js/marche.js   # cycle de marche, capture de mouvement CMU (mocap.cs.cmu.edu)
 ```
 
-Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles/` et les `.webp` dans `modeles/textures/`. L'apparence des personnages (âge, carrure, visage, coiffure, tenue) se règle dans `SPECS`, à la fin de `personnages.py` ; l’uniforme des gendarmes est dans `uniforme.py`.
+Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles/` et les `.webp` dans `modeles/textures/`. L'apparence des personnages (âge, carrure, visage, coiffure, tenue) se règle dans `SPECS`, à la fin de `personnages.py` ; l’uniforme des deux collègues est dans `uniforme.py`.
 
 ## Crédits
 
-Corps, visages, cheveux, vêtements et chaussures : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.
+Chef de patrouille : modèle 3D créé avec [Meshy](https://www.meshy.ai), puis adapté pour ce jeu. Les autres personnages (corps, visages, cheveux, vêtements et chaussures) : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.
