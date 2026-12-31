@@ -38,7 +38,12 @@ for cx,cz,l,ha,sens,fond in R['efface']:
     if fond is None:                        # couleur moyenne du tissu juste autour
         z=(abs(P[...,0]-cx)<l*.62)&(abs(P[...,2]-cz)<ha*.75)&(P[...,1]*sens<-.05)&(P[...,3]>0)&~k;c=np.median(C[z][:,:3],axis=0)
     C[k,:3]=c*(1+(np.random.RandomState(2).rand(int(k.sum()),1)-.5)*.05);N[k,:3]=N[k,:3]*.25+np.array([.5,.5,1])*.75;print('efface',int(k.sum()),c)
-m_=C[...,:3].max(2,keepdims=True);C[...,:3]*=1+.3*np.clip((.36-m_)/.12,0,1)   # le marine se détache mieux à la lumière du jeu
+if 'ecussons' in R:                         # écussons illisibles : effacés, de vrais sont posés à la fin
+    y,z=R['ecussons'];a=(abs(P[...,0])>.2)&(P[...,3]>0);k=a&(abs(P[...,1]-y)<.064)&(abs(P[...,2]-z)<.062);v=a&~k&(abs(P[...,1]-y)<.075)&(abs(P[...,2]-z)<.072)&(C[...,2]>.6);c=np.median(C[v][:,:3],axis=0);C[k,:3]=c;N[k,:3]=N[k,:3]*.2+np.array([.5,.5,1])*.8;print('ecussons',int(k.sum()),c)
+if R.get('ceinture_noire'):                 # ceinturon bleu -> noir, comme celui des autres
+    k=(P[...,2]>.94)&(P[...,2]<1.07)&(C[...,2]>.30)&(C[...,2]-C[...,0]>.12)&(C[...,0]<.36)&(P[...,3]>0);C[k,:3]=.05+C[k,:3].mean(1,keepdims=True)*.22;print('ceinturon',int(k.sum()))
+if 'polo' in R:k=(C[...,2]>.75)&(C[...,2]-C[...,0]>.12);C[k,:3]*=np.array(R['polo'])
+m_=C[...,:3].max(2,keepdims=True);C[...,:3]*=1+.3*np.clip((.36-m_)/.12,0,1)*(C[...,0:1]<=C[...,2:3]+.03)   # le marine se détache mieux à la lumière du jeu
 coul.pixels[:]=C.ravel();norm.pixels[:]=N.ravel()
 nt.links.new(pb.outputs[0],o2.inputs['Surface']);nt.links.new(nc.outputs['Color'],pb.inputs['Base Color']);k=nt.nodes.new('ShaderNodeNormalMap');nt.links.new(nn.outputs['Color'],k.inputs['Color']);nt.links.new(k.outputs['Normal'],pb.inputs['Normal'])
 pb.inputs['Roughness'].default_value=.72;pb.inputs['Metallic'].default_value=0;mb.use_backface_culling=True
@@ -67,6 +72,9 @@ def matiere(nom,f,alpha=False):
 marque=matiere('marque',U.bande_nom('marque',110));insigne=matiere('insigne',U.dessin('insigne',96,128,lambda d:U.grenade(d,192,400,92,'#e6e9f0')),True)
 arb=BVHTree.FromPolygons([v.co.copy() for v in b.data.vertices],[list(p.vertices) for p in b.data.polygons])
 for i,(cx,cz,l,ha,sens,g) in enumerate(R['plaques']):U.coque(NOM+'_plaque%d'%i,arb,U.plan((cx,R['axe_y'],cz),(0,-sens,0),l,ha),.002 if g else .005,insigne if g else marque,N=3 if g else 12,M=3)
+if 'ecussons' in R:
+    y,z=R['ecussons']
+    for sg,n,m,l,ha in ((1,'ecu',matiere('ecu',U.dessin('ecu',128,152,U.badge_ecu),True),.072,.086),(-1,'rond',matiere('rond',U.dessin('rond',128,128,U.badge_rond),True),.078,.078)):U.coque(f'{NOM}_{n}',arb,U.plan((sg*.26,y,z),(sg,0,0),l,ha),.002,m,N=6,M=6,portee=.2)
 for x in list(bpy.data.images):
-    if x not in (coul,norm) and x.name[:6] not in('marque','insign'):bpy.data.images.remove(x)
+    if x not in (coul,norm) and not x.name.startswith(('marque','insigne','ecu','rond')):bpy.data.images.remove(x)
 bpy.ops.outliner.orphans_purge(do_recursive=True);bpy.ops.wm.save_as_mainfile(filepath=S+NOM+'_meshy.blend')
