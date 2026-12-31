@@ -39,7 +39,10 @@
 
 <div id="voile"></div>
 <button id="passer-trajet" hidden><kbd>Entrée</kbd><span>Passer le trajet</span></button>
-<button id="menu-jeu" hidden><kbd>P</kbd><span>Menu</span></button>
+<div id="coin" hidden>
+  <button id="changer-vue"><kbd>V</kbd><span>TPV</span><span>FPV</span></button>
+  <button id="menu-jeu"><kbd>P</kbd><span>Menu</span></button>
+</div>
 
 <div id="fond-carte" hidden>
   <article id="carte" role="dialog" aria-labelledby="c-titre">
@@ -75,7 +78,7 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.26</p>
+  <p id="version">Version 2.27</p>
   <p id="charge">Chargement…</p>
   <section id="etape-1">
     <h2 id="perso-titre">1. Ton personnage</h2>
@@ -96,8 +99,16 @@
     </div>
   </section>
   <section id="etape-3" hidden>
-    <button class="discret" id="retour" aria-label="Changer de rôle"><b aria-hidden="true">‹</b><span></span></button>
-    <h2 id="mode-titre">3. Le mode</h2>
+    <button class="discret" id="retour-role" aria-label="Changer de rôle"><b aria-hidden="true">‹</b><span></span></button>
+    <h2 id="scene-titre">3. La scène</h2>
+    <div id="choix-scene" role="group" aria-labelledby="scene-titre">
+      <button class="mode" id="scene-controles" aria-pressed="true" disabled><strong>Contrôles</strong><span>Le CORG vous envoie contrôler la place de la Cité Soleil.</span></button>
+      <button class="mode" id="scene-vif" aria-pressed="false" disabled><strong>VIF</strong><span>Violences intrafamiliales : le CORG vous envoie au 15 rue de la Paix.</span></button>
+    </div>
+  </section>
+  <section id="etape-4" hidden>
+    <button class="discret" id="retour" aria-label="Changer de scène"><b aria-hidden="true">‹</b><span>Contrôles</span></button>
+    <h2 id="mode-titre">4. Le mode</h2>
     <div id="choix-mode" role="group" aria-labelledby="mode-titre">
       <button class="mode" id="facile" aria-pressed="true" disabled><strong>Mode facile</strong><span></span></button>
       <button class="mode" id="difficile" aria-pressed="false" disabled><strong>Mode difficile</strong><span></span></button>
@@ -111,6 +122,8 @@
     <h2 id="pause-titre">Partie en pause</h2>
     <button id="reprendre">Reprendre</button>
     <button class="second" id="recommencer">Recommencer</button>
+    <h3 id="pause-scene">Aller à une scène</h3>
+    <div class="rang" role="group" aria-labelledby="pause-scene"><button class="second" id="aller-controles">Contrôles</button><button class="second" id="aller-vif">VIF</button></div>
     <button class="second" id="changer">Changer de personnage ou de rôle</button>
     <button class="second" id="pause-reglages">Réglages et touches</button>
   </section>
@@ -120,12 +133,12 @@
   <section>
     <h2 id="b-titre">Patrouille terminée</h2>
     <p id="b-resume"></p>
-    <h3>Tes contrôles</h3>
+    <h3 id="b-titre-controles">Tes contrôles</h3>
     <ul class="b-liste" id="b-controles"></ul>
     <h3 id="b-titre-erreurs"></h3>
     <ul class="b-liste" id="b-erreurs"></ul>
     <button id="rejouer">Rejouer</button>
-    <button class="second" id="changer-2">Changer de personnage ou de rôle</button>
+    <button class="second" id="changer-2">Changer de personnage, de rôle ou de scène</button>
     <button class="second" id="rester">Rester sur place</button>
   </section>
 </div>
@@ -134,7 +147,7 @@
   <section>
     <h2 id="r-titre">Réglages</h2>
     <h3 id="r-vue">Vue</h3>
-    <div class="rang" role="group" aria-labelledby="r-vue"><button id="vue-3" aria-pressed="true">3e personne</button><button id="vue-1" aria-pressed="false">1re personne</button></div>
+    <div class="rang" role="group" aria-labelledby="r-vue"><button id="vue-3" aria-pressed="true">TPV (3e personne)</button><button id="vue-1" aria-pressed="false">FPV (1re personne)</button></div>
     <h3 id="r-son">Son</h3>
     <button class="second" id="son" aria-pressed="true">Son activé</button>
     <h3><label for="sens">Vitesse de la caméra</label></h3>

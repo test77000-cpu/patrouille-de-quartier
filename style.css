@@ -69,7 +69,7 @@ dd{font:700 4.1cqw/1.1 var(--t)}.large dd{font-size:5.3cqw}
 body[data-etat=trajet] :is(#objectifs,#plan,#reperes,#fleche,#aide,#manette,#saut,#armement,#armes,#actions){display:none}
 :is(body[data-etat=trajet],body.cine) #dialogue{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 body.cine :is(#objectifs,#plan,#reperes,#fleche,#aide,#manette,#saut,#armement,#armes,#actions){display:none}
-body:is([data-etat=mission],[data-etat=trajet],.mission) #menu-jeu{top:16px;right:16px}
+body:is([data-etat=mission],[data-etat=trajet],.mission) #coin{top:16px;right:16px}
 body:is([data-etat=mission],.mission) :is(#objectifs,#plan,#reperes,#aide,#saut,#armement,#armes){display:none}
 #fautes{margin-top:9px;color:#ffb3b8;font-weight:600;font-size:16px}
 #placement{position:fixed;inset:0;z-index:4;background:#0a1433f5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:12px;overflow:auto}
@@ -83,14 +83,16 @@ body:is([data-etat=mission],.mission) :is(#objectifs,#plan,#reperes,#aide,#saut,
 #p-choix b{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff;font-size:14px}
 #p-chef b{background:#c96a00}#p-gauche b{background:#2f6fd6}#p-droite b{background:#7a3fc4}
 #p-choix #p-valider{background:var(--rouge);min-width:120px}#p-choix #p-valider:disabled{background:#5a668c;cursor:not-allowed}
-#menu-jeu{position:fixed;right:16px;top:196px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#menu-jeu:hover{background:#26407f}
+#coin{position:fixed;right:16px;top:196px;display:flex;gap:8px;z-index:6}#coin button{min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#coin button:hover{background:#26407f}
+#coin #changer-vue{gap:4px;padding:5px 6px 5px 12px}#changer-vue kbd{margin-right:5px}#changer-vue span{padding:9px;border-radius:5px;color:#b9c7e8}#changer-vue:not([aria-pressed=true]) span:nth-of-type(1),#changer-vue[aria-pressed=true] span:nth-of-type(2){background:#fff;color:var(--nuit)}
+#dialogue.radio{box-shadow:inset 6px 0 #45d07f}#dialogue.radio strong{color:#7be8a8}
 #armement{position:fixed;right:16px;top:248px;min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#armement:hover{background:#26407f}
 #armes{position:fixed;right:16px;top:300px;display:grid;gap:6px;background:var(--nuit);border-radius:10px;padding:8px;z-index:3}#armes button{justify-content:flex-start;min-height:46px;padding:8px 14px;font-size:18px;background:#26407f}#armes button:hover{background:#3557a8}#armes button[aria-pressed=true]{background:#fff;color:var(--nuit)}#armes button[aria-pressed=true] kbd{background:var(--nuit);color:#fff}
 #actions{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(270px,58vw);pointer-events:none}#actions button{pointer-events:auto;line-height:1.1;text-align:left}
 #tirer{background:#f2c418;color:#14181f}#tirer:hover{background:#ffd84a}#tirer kbd{background:#14181f;color:#fff}
-body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #menu-jeu{top:16px;z-index:5}#hud.controle #armement{top:68px}#hud.controle #armes{top:120px}#hud.controle #actions{bottom:auto;top:128px}
+body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement],[data-etat=carte],[data-etat=erreur]) #coin{top:16px}#hud.controle #armement{top:68px}#hud.controle #armes{top:120px}#hud.controle #actions{bottom:auto;top:128px}
 #viseur{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #0f1d4599;pointer-events:none}#viseur.pret{background:#f2c418}
-#menu section{display:grid;gap:12px}#menu h2{font:700 24px/1.1 var(--t)}#choix-role,#choix-mode{display:grid;gap:9px}
+#menu section{display:grid;gap:12px}#menu h2{font:700 24px/1.1 var(--t)}#choix-role,:is(#choix-mode,#choix-scene){display:grid;gap:9px}
 #menu .mode{background:#26407f;border:3px solid #0000}#menu .mode:hover{background:#3557a8}#menu .mode[aria-pressed=true]{border-color:#f2c418}
 #choix-perso{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}#menu .portrait{display:block;padding:0;overflow:hidden;background:#26407f;border:3px solid #0000}#menu .portrait:hover{background:#3557a8}#menu .portrait[aria-pressed=true]{border-color:#f2c418}.portrait img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover}.portrait span{display:block;padding:7px 2px;font:700 17px/1.1 var(--t);text-align:center}
 .discret{background:none;min-height:44px;padding:8px 0;font-size:18px;justify-self:start;color:var(--ciel);text-decoration:underline;text-underline-offset:3px}.discret:hover{background:none;color:#fff}.discret:disabled{background:none;opacity:.5}#retour,#retour-perso{text-decoration:none}:is(#retour,#retour-perso) span{text-decoration:underline;text-underline-offset:3px}.discret b{font-size:28px;line-height:.6}
@@ -104,22 +106,22 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #
 #consigne{position:fixed;left:50%;top:16px;translate:-50% 0;width:max-content;max-width:calc(100% - 660px);background:#0f1d45e6;border-radius:8px;padding:8px 14px;font:700 20px/1.2 var(--t);text-align:center;pointer-events:none;display:grid;gap:7px;justify-items:center;white-space:pre-wrap}
 #consigne button{pointer-events:auto;min-height:40px;padding:6px 12px;font-size:17px;background:#26407f;gap:8px}#consigne button:hover{background:#3557a8}
 #p-choix #p-conseil{background:none;border-color:#9fd4f5}#p-choix #p-conseil[aria-pressed=true]{background:#fff;color:var(--nuit);border-color:#fff}
-:is(#objectifs,#consigne,#dialogue,#actions,#armement,#armes,#menu-jeu,#erreur section,#p-aide,#p-choix,#fleche p){zoom:var(--texte,1)}
+:is(#objectifs,#consigne,#dialogue,#actions,#armement,#armes,#coin,#erreur section,#p-aide,#p-choix,#fleche p){zoom:var(--texte,1)}
 #replacer{min-height:44px;padding:8px 14px;font-size:17px;background:var(--nuit)}#replacer:hover{background:#26407f}
 @media(pointer:coarse){
  .clavier,#action kbd,#rendre kbd,#aide{display:none}.tactile{display:block}
  #saut{display:flex;position:fixed;right:20px;bottom:26px;background:var(--nuit);width:84px;height:84px;padding:0;border-radius:50%}
  #manette{display:block;position:fixed;left:22px;bottom:26px;width:116px;height:116px;border-radius:50%;background:#0f1d4580;border:2px solid #fff9;pointer-events:none}
  #manette i{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:#fff}
- #actions{bottom:124px}#dialogue{bottom:165px}#dialogue:has(button){bottom:16px;z-index:2}:is(#choix,#erreur,#replacer,#menu-jeu,#armement,#armes,#tirer,#interpeller,#passer-tuto) kbd{display:none}
+ #actions{bottom:124px}#dialogue{bottom:165px}#dialogue:has(button){bottom:16px;z-index:2}:is(#choix,#erreur,#replacer,#coin,#armement,#armes,#tirer,#interpeller,#passer-tuto) kbd{display:none}
  .gaucher #manette{left:auto;right:22px}.gaucher #saut{right:auto;left:20px}.gaucher #actions{right:auto;left:16px;align-items:flex-start}
 }
 @media(max-width:700px){
  #menu{background:#0f1d45fa;inset:auto 0 0 0;width:100%;max-height:62%;padding:20px;gap:14px;justify-content:flex-start}
  #menu h1{font-size:38px}
- #plan{width:108px;height:108px;top:10px;right:10px}#menu-jeu{right:10px;top:126px}#armement{right:10px;top:178px}#armes{right:10px;top:230px}#actions{right:10px}#placement{padding-top:66px}#placement h2{font-size:27px}#p-carte{width:min(100%,calc(100vh - 370px))}
- body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #menu-jeu{top:10px}
- #consigne{left:10px;top:64px;translate:none;max-width:calc(100% - 138px);font-size:18px;text-align:left;justify-items:start}#hud.controle #consigne{top:16px}
+ #plan{width:108px;height:108px;top:10px;right:10px}#coin{right:10px;top:126px}body[data-etat=jeu]:not(.mission) #coin{flex-direction:column;align-items:flex-end}#armement{right:10px;top:230px}#armes{right:10px;top:282px}#actions{right:10px}#placement{padding-top:66px}#placement h2{font-size:27px}#p-carte{width:min(100%,calc(100vh - 370px))}
+ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement],[data-etat=carte],[data-etat=erreur]) #coin{top:10px}
+ #consigne{left:10px;top:64px;translate:none;max-width:calc(100% - 138px);font-size:18px;text-align:left;justify-items:start}
  #objectifs{top:10px;left:10px;max-width:calc(100% - 138px);padding:9px 12px}#objectifs li{font-size:15px}
  #aide{width:max-content;max-width:calc(100% - 20px)}
 }
@@ -142,13 +144,13 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #
 @media(max-width:700px){#p-choix #p-conseil{order:2}#p-choix #p-valider{order:1}#p-choix #p-conseil{grid-column:1/-1;min-height:44px}}
 @media(max-width:700px){#menu{max-height:72%}#menu .mode strong{font-size:21px}#menu .mode{padding:9px 13px}#menu .mode span{margin-top:2px;font-size:15px;line-height:1.25}.ecran section{padding:18px 16px}}
 @media(hover:hover){#hud:not(.controle) #actions{bottom:54px}}
-@media(min-width:701px) and (max-width:1250px){#consigne{left:322px;right:210px;translate:none;margin-inline:auto;width:fit-content;max-width:none}#hud.controle #consigne{left:16px;right:16px}}
+@media(min-width:701px) and (max-width:1250px){#consigne{left:322px;right:210px;translate:none;margin-inline:auto;width:fit-content;max-width:none}#hud.controle #consigne{left:16px;right:290px}body:is([data-etat=trajet],.mission) #consigne{left:16px;right:290px}}
 /* Téléphone tenu à l'horizontale : tout se range sur les côtés, la carte à gauche de ses boutons. */
 @media(max-height:480px){
  #menu{gap:8px;padding:12px 20px;justify-content:flex-start}#menu h1{font-size:28px}#version{margin-top:-5px;font-size:15px}#menu section{gap:7px}#menu .mode{padding:6px 12px}#menu .mode strong{font-size:19px}#menu .mode span{margin-top:1px;font-size:14px;line-height:1.25}#retour,#retour-perso{min-height:36px;padding:2px 0}
- #plan{width:108px;height:108px;top:10px;right:10px}#menu-jeu{right:128px;top:10px}#armement{right:128px;top:62px}#armes{right:240px;top:62px}
- body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement]) #menu-jeu{right:10px;top:10px}#hud.controle #armement{right:10px;top:62px}#hud.controle #armes{right:128px;top:62px}#hud.controle #actions{top:114px}
- #objectifs{top:10px;left:10px}#consigne{left:190px;right:250px;top:10px;translate:none;margin-inline:auto;width:fit-content;max-width:none;font-size:17px}
+ #plan{width:108px;height:108px;top:10px;right:10px}#coin{right:128px;top:10px}#armement{right:128px;top:62px}#armes{right:240px;top:62px}
+ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement],[data-etat=carte],[data-etat=erreur]) #coin{right:10px;top:10px}#hud.controle #armement{right:10px;top:62px}#hud.controle #armes{right:128px;top:62px}#hud.controle #actions{top:114px}
+ #objectifs{top:10px;left:10px}#consigne{left:190px;right:330px;top:10px;translate:none;margin-inline:auto;width:fit-content;max-width:none;font-size:17px}
  #hud:has(#passer-tuto:not([hidden])) #fleche{display:none}
  #placement{display:grid;grid-template:auto auto 1fr/auto minmax(0,340px);justify-content:center;align-items:start;gap:6px 18px;padding:10px}#p-carte{grid-area:1/1/4/2;width:calc(100vh - 20px);min-width:0}#placement h2{font-size:24px;padding-right:60px;text-align:left}#p-aide{text-align:left}#p-choix{display:grid;grid-template-columns:1fr 1fr}#p-choix button{padding:6px 8px;font-size:16px;line-height:1.1}
 }

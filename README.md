@@ -2,7 +2,9 @@
 
 Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
 
-Au début, un appel radio envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). La scène s'arrête sur la question de l'homme : quelle loi autorise les gendarmes à entrer ?
+À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, ou directement l'intervention pour violences intrafamiliales (VIF). Le bouton TPV / FPV (touche V) change de vue à tout moment.
+
+Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). La scène s'arrête sur la question de l'homme : quelle loi autorise les gendarmes à entrer ?
 
 ## Lancer le jeu
 

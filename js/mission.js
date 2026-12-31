@@ -34,6 +34,8 @@ export function creerMission(o) {
 
   /* ---------- 1. La brigade ---------- */
   M.lancer = () => { preparer(); brigade(); };
+  /** La mission commence par l'appel du CORG, en voiture devant la brigade. */
+  M.appeler = () => { preparer(); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(appel); };
   function preparer() {
     essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = toque = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
     eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); prise = o.prise(); M.fini = false;
@@ -49,10 +51,12 @@ export function creerMission(o) {
       if (prise) { const u = prise.m.userData; scene.add(prise.m); u.assis = false; u.couche = 0; prise.x = X + 2.1; prise.z = Z + 5; prise.vers = [[X + .1, Z + 3], [X + .05, Z + .2]]; prise.v = 0; prise.capM = Math.PI; }
     });
     await jusqua(() => !eux[0].vers.length && !eux[2].vers.length);
-    await rideau(true, () => { if (prise) prise.m.visible = false; prise = null; embarquer(false); M.phase = 'appel'; mot = 'Appel radio.'; plan = 'appel'; });
-    await dit('Vous', "L'individu est remis à la brigade."); o.sonRadio();
-    await dit('Radio', 'À toutes les patrouilles : violences intrafamiliales au 15 rue de la Paix. Des voisins ont entendu une femme crier au premier étage.');
-    await dit('Vous', 'Reçu, on y va tout de suite.'); o.dire(); route();
+    await rideau(true, () => { if (prise) prise.m.visible = false; prise = null; embarquer(false); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; });
+    await dit('Vous', "L'individu est remis à la brigade."); appel();
+  }
+  async function appel() {
+    o.sonRadio(); await dit(o.CORG, 'CORG à patrouille : violences intrafamiliales au 15 rue de la Paix. Des voisins ont entendu une femme crier au premier étage.');
+    await dit('Vous', 'Reçu CORG, on y va tout de suite.'); o.dire(); route();
   }
 
   /* ---------- 2. La rue de la Paix ---------- */
@@ -82,7 +86,7 @@ export function creerMission(o) {
   /* ---------- 3. La porte ---------- */
   M.peutToquer = () => M.phase === 'libre' && !M.fini && M.p.y > 2.6 && Math.hypot(M.p.x - RUE.x - 1.45, M.p.z - PORTE.z) < 1.7;
   M.toquer = async () => {
-    if (!M.peutToquer()) return; M.phase = 'porte'; mot = 'Vous toquez à la porte.'; o.dire(); rue.surligner(0); plan = 'palier'; vitesse = 0;
+    if (!M.peutToquer()) return; M.phase = 'porte'; mot = 'Vous toquez à la porte.'; o.dire(); o.orienter(0); rue.surligner(0); plan = 'palier'; vitesse = 0;
     [[SEUIL.x, SEUIL.z], [.75, PORTE.z + 1.35], [.75, PORTE.z - 1.35]].forEach(([x, z], i) => { const e = eux[i]; e.vers = [...(e.y < 2.6 ? [[RX(-1.4), -7]] : []), ...(e.y < 2.6 || e.x < RX(-.3) ? [[RX(.2), -7]] : []), [RX(x), z]]; }); // ceux qui montent encore finissent l'escalier
     const debut = t0; await jusqua(() => eux.every(e => !e.vers.length) || t0 - debut > 6);
     toque = 1.5; o.sonToc(); await garder(o.pause(1.6)); await dit('Vous', "Gendarmerie nationale ! Ouvrez, s'il vous plaît."); mot = 'Un homme ouvre la porte.';
@@ -175,12 +179,16 @@ export function creerMission(o) {
   const vise = (x, y, z, a, b, c) => { camera.position.set(x, y, z); camera.lookAt(a, b, c); }, A = new THREE.Vector3(), C = new THREE.Vector3();
   let recul = 1, biaisY = 0;
   M.cadrer = dt => {
-    const etroit = innerWidth < innerHeight, e = eux.find(q => q.joue), r = o.regard(), un = o.premiere(), f = etroit ? 74 : un && M.phase === 'libre' ? 70 : 62; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } if (camera.view?.enabled) camera.clearViewOffset();
+    const etroit = innerWidth < innerHeight, e = eux.find(q => q.joue), r = o.regard(), un = o.premiere(), f = etroit ? 74 : un ? 70 : 62; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } if (camera.view?.enabled) camera.clearViewOffset();
     for (const q of eux) q.m.visible = true; const P = patrouille;
     if (plan && un && e?.assis) { capVue = Math.abs(angle(P.cap - capVue)) > 1 ? P.cap : angle(capVue + angle(P.cap - capVue) * (1 - Math.exp(-6 * dt))); e.m.visible = false; const s = Math.sin(P.cap), c = Math.cos(P.cap), l = e.siege.x, z = e.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, capVue + Math.PI + r.lacet, 0, 'YXZ'); return; }
+    if (plan && un && e) { // scène vue par les yeux du joueur
+      const base = M.phase === 'porte' ? Math.atan2(e.x - RX(2.9), e.z - PORTE.z) : e.cap - Math.PI; capVue = Math.abs(angle(base - capVue)) > 1.6 ? base : angle(capVue + angle(base - capVue) * (1 - Math.exp(-6 * dt)));
+      camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, capVue + r.lacet, 0, 'YXZ'); e.m.visible = false; return;
+    }
     if (plan === 'brigade') return vise(BRIGADE.x - 8, 2.3, BRIGADE.z + (etroit ? 14.6 : 12.4), P.x - 1, 1.5, P.z - 1.5);
     if (plan === 'depot') return vise(BRIGADE.x - (etroit ? 4.6 : 5.4), 2.5, BRIGADE.z + 9.6 - Math.min(1, t0 * .02), BRIGADE.x + 1.1, 1.45, BRIGADE.z + 2.4);
-    if (plan === 'appel') return vise(P.x - 5.2 * (etroit ? 1.3 : 1), 1.9, P.z - 2.6, P.x, 1.05, P.z);
+    if (plan === 'appel') return vise(P.x - 5.2 * (etroit ? 1.3 : 1), 1.9, P.z - 2.6, P.x, innerHeight < 480 ? -.5 : .5, P.z);
     if (plan === 'rue') return vise(RX(-6.5), 2.4, etroit ? 15 : 13.4, P.x - 1, 1.6, P.z - 2);
     if (plan === 'sortie') return vise(RX(etroit ? -6.2 : -5), 2.1, 2.2, RX(1.9), 1.15, 6);
     if (plan === 'palier') return vise(RX(-1.75), 5.35, PORTE.z - (etroit ? .4 : .9), RX(1.7), 4.15, PORTE.z);

@@ -155,11 +155,12 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
 });
 addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
-/** Vue par les yeux du chef. Pendant un contrôle, on passe toujours à la vue générale prise d'en haut. */
-const parLesYeux = () => premiere && !enCours;
+/** Vue par les yeux du chef. Un contrôle commence toujours par la vue générale prise d'en haut. */
+let yeuxPour = null; // pendant un contrôle : la personne pour laquelle le joueur a redemandé la vue FPV
+const parLesYeux = () => enCours ? yeuxPour === enCours : premiere;
 const tourner = (dx, dy, k) => {
   if (!jouable()) return; k *= reglages.sens; regarde += Math.abs(dx) + Math.abs(dy);
-  if (enCours) { if (vueAuto) vueAuto.lacet = angle(vueAuto.lacet - dx * k); return; } // on peut tourner autour de la scène, jamais quitter la vue d'en haut
+  if (enCours && !parLesYeux()) { if (vueAuto) vueAuto.lacet = angle(vueAuto.lacet - dx * k); return; } // on peut tourner autour de la scène, jamais quitter la vue d'en haut
   vueAuto = derriere = null; regardLibre = performance.now(); lacet = angle(lacet - dx * k); refCap = angle(refCap - dx * k); tangage = Math.min(.95, Math.max(-.35, tangage + dy * k));
 };
 const verrouiller = () => { try { $('vue').requestPointerLock?.()?.catch?.(() => {}); } catch { /* glisser la souris reste possible */ } };
@@ -193,9 +194,15 @@ function choisirMode(m) {
 for (const m of ['facile', 'difficile']) $(m).onclick = () => choisirMode(m);
 $('jouer').onclick = () => { commencer(mode); if (!tactile) verrouiller(); };
 /** Accueil : 1 = le personnage, 2 = le rôle, 3 = le mode, puis Jouer. */
-function etapeMenu(n) { for (const k of [1, 2, 3]) $('etape-' + k).hidden = n !== k; $('menu').scrollTop = 0; }
+/** Scène jouée en premier : 'controles' (place de la Cité Soleil) ou 'vif' (15 rue de la Paix). */
+let scenario = 'controles';
+function choisirScene(s) { scenario = s === 'vif' ? s : 'controles'; for (const n of ['controles', 'vif']) $('scene-' + n).setAttribute('aria-pressed', n === scenario); try { localStorage.setItem('scene', scenario); } catch { /* choix non conservé */ } }
+$('scene-controles').onclick = () => { choisirScene('controles'); etapeMenu(4); $('jouer').focus(); };
+$('scene-vif').onclick = () => { choisirScene('vif'); $('jouer').onclick(); };
+function etapeMenu(n) { for (const k of [1, 2, 3, 4]) $('etape-' + k).hidden = n !== k; $('menu').scrollTop = 0; }
 $('retour-perso').onclick = () => { etapeMenu(1); $('perso-' + perso).focus(); };
-$('retour').onclick = () => { etapeMenu(2); $('role-' + role).focus(); };
+$('retour-role').onclick = () => { etapeMenu(2); $('role-' + role).focus(); };
+$('retour').onclick = () => { etapeMenu(3); $('scene-' + scenario).focus(); };
 const NOM_ROLE = { chef: 'Chef de patrouille', appui: 'Gendarme en appui', couverture: 'Gendarme en couverture' };
 function choisirPerso(n) {
   perso = PERSOS.includes(n) ? n : 'chef'; for (const k of PERSOS) $('perso-' + k).setAttribute('aria-pressed', k === perso);
@@ -210,10 +217,10 @@ function choisirRole(r) {
   for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
   $('facile').lastElementChild.textContent = g ? 'Un anneau jaune te montre où te placer. Arrête-toi, puis confirme que tu es en place.' : 'Les autres gendarmes se placent automatiquement.';
   $('difficile').lastElementChild.textContent = g ? 'Tu choisis ta place sans aide. Arrête-toi, puis confirme que tu es en place.' : 'Avant chaque contrôle, tu places les trois gendarmes sur une carte, chef de patrouille compris.';
-  $('retour').lastElementChild.textContent = NOM_ROLE[role];
+  $('retour-role').lastElementChild.textContent = NOM_ROLE[role];
   try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
 }
-for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(3); $('jouer').focus(); };
+for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(3); $('scene-' + scenario).focus(); };
 const trajet = creerTrajet({ patrouille, scene, camera, animer, voile: $('voile'), places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }) });
 let raccord = null; // dernière image du trajet : la caméra du jeu la rejoint en douceur
 /** La patrouille est à pied sur la place : le jeu commence. */
@@ -223,7 +230,7 @@ function arriver(naturel) {
 }
 const mission = creerMission({
   scene, camera, patrouille, animer, voile: $('voile'), passer: $('passer-trajet'), MARCHE, sonRadio,
-  replique: (...a) => replique(...a), dire: (...a) => dire(...a), pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
+  replique: (...a) => replique(...a), dire: (...a) => dire(...a), get CORG() { return CORG; }, pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
   places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }), etat: e => { etat = e; }, taire: () => { passer?.(); dire(); },
   prise: () => gens.find(h => h.statut === 'assis'), libererPrise: () => { for (const h of gens) if (h.statut === 'assis') { h.statut = 'parti'; h.m.visible = false; if (h.fers) h.fers.visible = false; } },
   sonToc: () => { for (const t of [0, .3, .6]) { bruit(.07, 190, 2.2, .3 + t); bruit(.03, 900, .5, .3 + t); } }, sonPorte: () => { bruit(.05, 1500, .5); bruit(.3, 320, .35, .08); },
@@ -241,19 +248,22 @@ const mission = creerMission({
 function sonRadio() { bruit(.16, 2400, .35); bruit(.05, 1200, .6, .18); bruit(.1, 2600, .22, .24); }
 /** Message du centre opérationnel, écouté pendant le trajet. */
 async function appelControles() {
-  const ici = () => etat === 'trajet'; await pause(.6); if (!ici()) return; sonRadio(); await replique('Radio', 'Patrouille, ici le centre opérationnel. Rendez-vous place de la Cité Soleil pour réaliser des contrôles.');
-  if (!ici()) return; await replique('Vous', 'Reçu. On se rend place de la Cité Soleil.'); if (ici()) dire();
+  const ici = () => etat === 'trajet'; await pause(.6); if (!ici()) return; sonRadio(); await replique(CORG, 'CORG à patrouille : rendez-vous place de la Cité Soleil pour réaliser des contrôles.');
+  if (!ici()) return; await replique('Vous', 'Reçu CORG, on se rend place de la Cité Soleil.'); if (ici()) dire();
 }
-/** Les contrôles sont finis : la patrouille repart en voiture. */
-function lancerMission(directe = false) {
+/** La cité est vide pendant l'intervention pour VIF jouée seule. */
+function viderQuartier() { for (const g of gens) { g.fait = true; g.statut = 'parti'; g.m.visible = false; if (g.o) g.o.x = g.o.z = 1e4; } depart.disparaitre(); majObjectifs(); bilanVu = true; }
+/** Les contrôles sont finis : la patrouille repart en voiture. debut : 'appel' (appel du CORG), 'place' (devant l'immeuble), sinon la brigade. */
+function lancerMission(debut) {
   fermerArmes(); prendre(null); cible = enCours = controle = dispositif = voulu = vueAuto = derriere = marcheAuto = null; conduite = { ...REPOS }; touches.clear(); stick.x = stick.y = 0; $('replacer').hidden = true; if (tuto !== null) finirTuto(); dire();
-  etat = 'mission'; $('aide').hidden = true; lacet = 0; tangage = 0; if (directe) mission.reprendre(); else mission.lancer();
+  etat = 'mission'; $('aide').hidden = true; lacet = 0; tangage = 0; if (debut === 'appel') mission.appeler(); else if (debut) mission.reprendre(); else mission.lancer();
 }
 const libellePasser = $('passer-trajet').lastElementChild; $('passer-trajet').onclick = () => { $('passer-trajet').blur(); passerScene(); };
 const passerScene = () => mission.actif ? mission.passerScene() : trajet.finir();
 function commencer(m, enVoiture = true) {
-  choisirMode(m); etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = $('menu-jeu').hidden = false; $('aide').hidden = !!document.pointerLockElement; document.activeElement?.blur(); ouvrirSon();
-  if (enVoiture) { etat = 'trajet'; lacet = tangage = 0; raccord = null; $('aide').hidden = true; $('passer-trajet').hidden = false; trajet.lancer(arriver); appelControles(); }
+  choisirMode(m); etat = 'jeu'; $('menu').hidden = true; $('hud').hidden = $('coin').hidden = false; $('aide').hidden = !!document.pointerLockElement; document.activeElement?.blur(); ouvrirSon();
+  if (enVoiture && scenario === 'vif') { viderQuartier(); lancerMission('appel'); }
+  else if (enVoiture) { etat = 'trajet'; lacet = tangage = 0; raccord = null; $('aide').hidden = true; $('passer-trajet').hidden = false; trajet.lancer(arriver); appelControles(); }
   else if (!reglages.tuto) lancerTuto();
 }
 function sauter() { if (etat === 'jeu' && moi.p.y === 0) moi.vy = 5.6; }
@@ -279,13 +289,25 @@ function sonErreur() {
     g.gain.setValueAtTime(.16, t); g.gain.setValueAtTime(.16, t + duree - .04); g.gain.linearRampToValueAtTime(0, t + duree); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
   });
 }
-function basculerSon() { sonActif = !sonActif; $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); if (enPartie()) ouvrirSon(); }
+/** Le CORG parle avec la voix française de l'appareil, s'il en a une ; le texte reste affiché. */
+const voix = window.speechSynthesis, seTaire = () => { try { voix?.cancel(); } catch { /* pas de voix */ } };
+try { voix?.getVoices(); } catch { /* pas de voix */ }
+function parler(texte) {
+  if (!sonActif || !voix) return;
+  try { const v = voix.getVoices().find(x => /^fr/i.test(x.lang)); if (!v) return; const u = new SpeechSynthesisUtterance(texte.replace('CORG', 'Corgue')); u.voice = v; u.lang = v.lang; u.rate = 1.1; seTaire(); voix.speak(u); } catch { /* pas de voix */ }
+}
+function basculerSon() { sonActif = !sonActif; if (!sonActif) seTaire(); $('son').textContent = sonActif ? 'Son activé' : 'Son coupé'; $('son').setAttribute('aria-pressed', sonActif); if (enPartie()) ouvrirSon(); }
 /** Première ou troisième personne : au menu, avec le bouton du jeu ou la touche V. */
-function changerVue(v = !premiere) {
-  premiere = v; derriere = null; refTouche = ''; if (!enCours) { lacet = enPartie() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
+function changerVue(v = !parLesYeux()) {
+  premiere = v; derriere = null; refTouche = '';
+  if (enCours) { // en plein contrôle : par ses yeux, ou retour à la vue générale
+    if (v !== parLesYeux()) { yeuxPour = v ? enCours : null; if (v) { vueAuto = null; lacet = role === 'couverture' ? moi.cap : versPersonne(enCours); tangage = .16; } else vueAuto = choisirVue(etat === 'interpellation' && enCours.statut === 'monte' ? { x: patrouille.x, z: patrouille.z, statut: 'voiture' } : enCours); }
+  } else if (mission.actif || etat === 'trajet') { if (etat === 'trajet' || mission.phase !== 'libre') lacet = 0; tangage = premiere ? 0 : .08; }
+  else { lacet = enPartie() ? moi.cap : lacet; tangage = premiere ? 0 : .1; vueAuto = null; }
   $('vue-1').setAttribute('aria-pressed', premiere); $('vue-3').setAttribute('aria-pressed', !premiere);
   try { localStorage.setItem('vue', premiere ? '1' : '3'); } catch { /* réglage non conservé */ }
 }
+$('changer-vue').onclick = () => { $('changer-vue').blur(); changerVue(); };
 $('vue-1').onclick = () => changerVue(true); $('vue-3').onclick = () => changerVue(false);
 $('son').onclick = basculerSon;
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => { if (jouable()) ouvrirSon(); });
@@ -297,11 +319,12 @@ let jeton = 0; // change quand un contrôle est interrompu : la suite du dialogu
 const suite = p => { const j = jeton; return p.then(async v => { while (enPause && j === jeton) await new Promise(r => reprises.push(r)); return j === jeton ? v : new Promise(() => {}); }); };
 const pause = s => suite(new Promise(r => setTimeout(r, s * 1000)));
 const insecable = t => t.replace(/ ([:;?!])/g, '\u00a0$1');
-function dire(qui, texte) { if (qui === 'Vous' && seconde()) qui = 'Chef de patrouille'; else if (qui === 'Moi') qui = 'Vous'; $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
+const CORG = 'CORG (appel radio)';
+function dire(qui, texte) { $('dialogue').classList.toggle('radio', qui === CORG); if (qui === 'Vous' && seconde()) qui = 'Chef de patrouille'; else if (qui === 'Moi') qui = 'Vous'; $('dialogue').hidden = !texte; if (texte) { $('dialogue').children[0].textContent = qui; $('dialogue').children[1].textContent = insecable(texte); } }
 /** Affiche une réplique le temps de la lire ; E passe à la suite. */
 function replique(qui, texte) {
-  dire(qui, texte);
-  return suite(new Promise(r => { const fin = () => { clearTimeout(m); if (passer === fin) passer = null; r(); }, m = setTimeout(fin, 900 + texte.length * 42); passer = fin; }));
+  dire(qui, texte); const radio = qui === CORG; if (radio) parler(texte);
+  return suite(new Promise(r => { const fin = () => { clearTimeout(m); if (radio) seTaire(); if (passer === fin) passer = null; r(); }, m = setTimeout(fin, 900 + texte.length * (radio ? 68 : 42)); passer = fin; }));
 }
 /** Pose une question au joueur. options : [[valeur, texte affiché], …] ; clic ou touches 1, 2, 3. */
 function choisir(qui, question, options) {
@@ -1491,6 +1514,7 @@ function guider() {
   if (tuto !== null) { if (enCours || gens.some(h => h.menace)) tuto = TUTO.length; else while (tuto < TUTO.length && (TUTO[tuto][1]() || tuto < 2 && approcheFaite())) tuto++; if (tuto >= TUTO.length) finirTuto(); }
   const texte = tuto !== null ? `${tuto + 1}/${TUTO.length}  ${TUTO[tuto][0]()}` : consigne(), q = $('consigne').firstElementChild;
   if (q.textContent !== texte) q.textContent = texte; $('consigne').hidden = !texte; $('passer-tuto').hidden = tuto === null;
+  if (!enCours) yeuxPour = null; { const b = $('changer-vue'), v = parLesYeux(); if (b.getAttribute('aria-pressed') !== String(v)) { b.setAttribute('aria-pressed', v); b.setAttribute('aria-label', v ? 'Vue FPV. Passer en vue TPV' : 'Vue TPV. Passer en vue FPV'); } }
   document.body.classList.toggle('mission', mission.actif); libellePasser.textContent = mission.actif ? 'Passer la scène' : 'Passer le trajet'; if (document.body.dataset.etat !== etat) document.body.dataset.etat = etat;
 }
 
@@ -1499,7 +1523,7 @@ let ecran = null, verrouAvant = false, retourReglages = null;
 /** Ouvre un écran par son nom, ou les ferme tous avec null. Pendant la partie, tout est suspendu tant qu'un écran est ouvert. */
 function montrer(nom) {
   if (nom && !ecran && enPartie()) { verrouAvant = !!document.pointerLockElement; if (verrouAvant) document.exitPointerLock(); touches.clear(); stick.x = stick.y = 0; doigts.clear(); if (moteurVolume) moteurVolume.gain.value = 0; }
-  ecran = nom; for (const n of ['pause', 'reglages', 'bilan']) $(n).hidden = n !== nom;
+  if (nom) seTaire(); ecran = nom; for (const n of ['pause', 'reglages', 'bilan']) $(n).hidden = n !== nom;
   enPause = !!nom && enPartie(); if (nom) $(nom).querySelector('button').focus({ preventScroll: true }); if (!enPause) { const r = reprises; reprises = []; r.forEach(f => f()); }
 }
 function ouvrirMenu() { if (etat === 'carte' || etat === 'erreur') return; montrer('pause'); }
@@ -1508,6 +1532,7 @@ function fermerEcran() { if (ecran === 'reglages') { montrer(retourReglages); if
 function ouvrirReglages() { retourReglages = ecran; montrer('reglages'); }
 $('menu-jeu').onclick = ouvrirMenu; $('reprendre').onclick = $('rester').onclick = reprendre;
 $('ouvrir-reglages').onclick = $('pause-reglages').onclick = ouvrirReglages; $('fermer-reglages').onclick = fermerEcran;
+for (const n of ['controles', 'vif']) $('aller-' + n).onclick = () => { choisirScene(n); nouvellePartie(true); if (!tactile) verrouiller(); };
 for (const id of ['recommencer', 'rejouer']) $(id).onclick = () => { nouvellePartie(true); if (!tactile) verrouiller(); };
 for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); $('perso-' + perso).focus(); };
 
@@ -1533,9 +1558,10 @@ function conclure(dt) {
   if (finie > 6.5) { bilanVu = true; dire(); lancerMission(); }
 }
 function faireBilan() {
-  const el = (n, t, c) => { const e = document.createElement(n); e.textContent = insecable(t); if (c) e.className = c; return e; }, s = Math.round(duree), n = journal.length;
-  $('b-resume').textContent = insecable(`${NOM_ROLE[role]}, mode ${mode}. Durée : ${s >= 60 ? Math.floor(s / 60) + ' min ' : ''}${s % 60} s.`);
-  $('b-controles').replaceChildren(...parOrdre.map(h => { const l = document.createElement('li'); l.append(el('strong', h.lieu), el('span', h.bilan ?? 'Contrôle fait')); return l; }));
+  const el = (n, t, c) => { const e = document.createElement(n); e.textContent = insecable(t); if (c) e.className = c; return e; }, s = Math.round(duree), n = journal.length, seule = scenario === 'vif' && mission.actif;
+  $('b-titre-controles').textContent = seule ? 'Ton intervention' : 'Tes contrôles';
+  $('b-resume').textContent = insecable(`${NOM_ROLE[role]}${seule ? '' : ', mode ' + mode}. Durée : ${s >= 60 ? Math.floor(s / 60) + ' min ' : ''}${s % 60} s.`);
+  $('b-controles').replaceChildren(...(seule ? [] : parOrdre).map(h => { const l = document.createElement('li'); l.append(el('strong', h.lieu), el('span', h.bilan ?? 'Contrôle fait')); return l; }));
   { const b = mission.ligneBilan(); if (b) { const l = document.createElement('li'); l.append(el('strong', b.lieu), el('span', b.texte)); $('b-controles').append(l); } }
   $('b-titre-erreurs').textContent = n ? `${n} erreur${n > 1 ? 's' : ''}` : 'Aucune erreur';
   $('b-erreurs').replaceChildren(...[...new Set(journal.map(j => j.h?.lieu + '|' + j.texte))].map(c => { const [lieu, texte] = c.split('|'), l = document.createElement('li'); l.append(el('strong', lieu), el('span', texte)); return l; })); $('b-erreurs').hidden = !n;
@@ -1554,7 +1580,7 @@ const DEPART_PARTIE = [
   (() => { const e = { ...joueur }, p = joueur.p.clone(), pose = photographier(joueur.m); return () => { remettreA(joueur, e); joueur.p.copy(p); pose(); }; })(),
 ];
 function nouvellePartie(jouer) {
-  trajet.ranger(); mission.ranger(); $('passer-trajet').hidden = true; raccord = null;
+  seTaire(); yeuxPour = null; trajet.ranger(); mission.ranger(); $('passer-trajet').hidden = true; raccord = null;
   jeton++; const attente = marcheAuto; marcheAuto = null; attente?.fin?.(); fermerErreur = passer = repondre = null; // les dialogues en cours sont abandonnés
   if (plan) { clearTimeout(plan.retour); clearTimeout(plan.minuteur); }
   prendre(null); fermerArmes(); armesVerrou = false; for (const remettre of DEPART_PARTIE) remettre(); patrouille.remettre(); depart.remettre(); voiture.motif = null;
@@ -1563,16 +1589,17 @@ function nouvellePartie(jouer) {
   fautes = 0; journal = []; duree = finie = 0; bilanVu = false; tuto = null; touches.clear(); stick.x = stick.y = 0; doigts.clear();
   $('choix').replaceChildren(); dire(); for (const id of ['fautes', 'fond-carte', 'placement', 'erreur', 'replacer', 'armes', 'action', 'tirer', 'interpeller', 'viseur']) $(id).hidden = true; $('hud').classList.remove('controle'); majObjectifs();
   montrer(null); choisirRole(role); const t = performance.now() / 1000; bouger(1 / 60, t); deplier(!petitEcran());
-  if (jouer) commencer(mode); else { $('hud').hidden = $('menu-jeu').hidden = true; $('menu').hidden = false; delete document.body.dataset.etat; etapeMenu(1); }
+  if (jouer) commencer(mode); else { $('hud').hidden = $('coin').hidden = true; $('menu').hidden = false; delete document.body.dataset.etat; etapeMenu(1); }
 }
 
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: enPartie(), mission: mission.actif, mode, role, perso, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: enPartie(), mission: mission.actif, scenario, mode, role, perso, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
   let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } role = qui in ROLES ? qui : 'chef';
   let quiEst = d.perso; try { quiEst ??= localStorage.getItem('perso'); } catch { /* premier personnage par défaut */ } choisirPerso(quiEst);
-  if (d.joue && d.mission) { gens.forEach(g => { g.fait = true; g.statut = 'parti'; g.m.visible = false; if (g.o) g.o.x = g.o.z = 1e4; }); depart.disparaitre(); majObjectifs(); bilanVu = true; commencer(d.mode, false); lancerMission(true); }
+  let sc = d.scenario; try { sc ??= localStorage.getItem('scene'); } catch { /* contrôles par défaut */ } choisirScene(sc);
+  if (d.joue && d.mission) { viderQuartier(); commencer(d.mode, false); lancerMission('place'); }
   else if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => { g.fait = !!d.faits?.[i]; if (g.fait && !g.siege) { g.statut = 'parti'; g.m.visible = false; g.o.x = g.o.z = 1e4; } }); if (fini('voiture')) depart.disparaitre(); majObjectifs(); commencer(d.mode, false); }
   let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
   let niveau = d.mode; try { niveau ??= localStorage.getItem('mode'); } catch { /* mode facile */ } if (!enPartie()) choisirMode(niveau);
