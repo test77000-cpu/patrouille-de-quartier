@@ -328,17 +328,12 @@ function commencer(m, enVoiture = true) {
 function sauter() { if (etat === 'jeu' && moi.p.y === 0) moi.vy = 5.6; }
 
 /* ---------- Son ---------- */
-let audio = null, moteurVolume = null, sonActif = true;
+let audio = null, sonActif = true;
 function ouvrirSon() {
   if (audio) { audio.resume?.().catch(() => {}); return; }
   const AC = window.AudioContext ?? window.webkitAudioContext; if (!AC) return;
   try {
-    audio = new AC(); // moteur au ralenti : deux ondes graves filtrées, avec un léger battement
-    const filtre = audio.createBiquadFilter(); filtre.type = 'lowpass'; filtre.frequency.value = 190;
-    const battement = audio.createGain(); battement.gain.value = .7; moteurVolume = audio.createGain(); moteurVolume.gain.value = 0;
-    for (const f of [42, 63.5]) { const o = audio.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(filtre); o.start(); }
-    const lent = audio.createOscillator(), force = audio.createGain(); lent.frequency.value = 13; force.gain.value = .3; lent.connect(force).connect(battement.gain); lent.start();
-    filtre.connect(battement).connect(moteurVolume).connect(audio.destination);
+    audio = new AC();
   } catch { audio = null; }
 }
 function sonErreur() {
@@ -1335,10 +1330,9 @@ function vivre(dt, t) {
   if (cible) $('action').lastElementChild.textContent = cible.menace ? role === 'chef' ? 'Ordre à l\'appui : Taser' : 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
   for (const m of marques) m.visible = enPartie() && !seconde() && depart.etat === 'garee' && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
   { const b = conduite.conseil, v = etat === 'menu' ? moi.p : attendu() ? b : null; anneau.visible = !!v; if (v) { anneau.position.set(v.x, .08, v.z); anneau.rotation.y = etat === 'menu' ? Math.PI : b.cap; anneau.scale.setScalar(etat === 'menu' ? 1 : 1 + Math.sin(t * 4) * .06); anneau.children[1].visible = etat !== 'menu'; } }
-  // Moteur allumé : vibration, fumée et bruit selon la distance
+  // Moteur allumé : vibration et fumée, sans bruit
   voiture.m.position.y = Math.sin(t * 62) * .004; voiture.m.rotation.z = Math.sin(t * 47) * .0015;
   fumee.forEach((f, i) => { const k = (t * .55 + i / fumee.length) % 1, l = -.55 + Math.sin(i * 9) * .12 * k, a = -2.7 - k * 1.1, x = depart.x + l * Math.cos(depart.cap) + a * Math.sin(depart.cap), z = depart.z - l * Math.sin(depart.cap) + a * Math.cos(depart.cap); f.position.set(x, .36 + k * .75, z); f.scale.setScalar(.06 + k * .24); f.material.opacity = .55 * (1 - k); });
-  if (moteurVolume) { const d = Math.hypot(moi.p.x - depart.x, moi.p.z - depart.z); moteurVolume.gain.value = etat === 'trajet' || volant.actif ? sonActif && jouable() ? .1 + Math.min(.14, Math.abs(patrouille.vitesse) * .014) : 0 : sonActif && jouable() ? (.22 + Math.min(.2, depart.vitesse * .06)) * Math.max(0, 1 - d / 30) ** 2 : 0; }
 }
 /** Le petit document passe de la main de la personne au centre de l'écran. */
 function presenter(h, main, dt) {
@@ -1628,7 +1622,7 @@ function guider() {
 let ecran = null, verrouAvant = false, retourReglages = null;
 /** Ouvre un écran par son nom, ou les ferme tous avec null. Pendant la partie, tout est suspendu tant qu'un écran est ouvert. */
 function montrer(nom) {
-  if (nom && !ecran && enPartie()) { verrouAvant = !!document.pointerLockElement; if (verrouAvant) document.exitPointerLock(); touches.clear(); stick.x = stick.y = 0; doigts.clear(); if (moteurVolume) moteurVolume.gain.value = 0; }
+  if (nom && !ecran && enPartie()) { verrouAvant = !!document.pointerLockElement; if (verrouAvant) document.exitPointerLock(); touches.clear(); stick.x = stick.y = 0; doigts.clear(); }
   if (nom) seTaire(); ecran = nom; for (const n of ['pause', 'reglages', 'bilan']) $(n).hidden = n !== nom;
   enPause = !!nom && enPartie(); if (nom) $(nom).querySelector('button').focus({ preventScroll: true }); if (!enPause) { const r = reprises; reprises = []; r.forEach(f => f()); }
 }
