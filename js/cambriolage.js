@@ -1,6 +1,8 @@
 // Troisième scène : une maison a été cambriolée. La victime et le voisin ne répondent que si on les interroge ; une caméra filme la rue.
 import { creerLotissement, LOTISSEMENT, ZONES_LOT, CHAUSSEE_LOT, CAMERA, VICTIME, VOISIN } from './lieux.js';
+import * as THREE from 'three';
 import { creerHabitant } from './modeles.js';
+import { creerSac } from './sac.js';
 
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* Ce que chacun sait. Une question peut en demander une autre d'abord (apres) ; utile : indispensable à l'enquête. */
@@ -8,7 +10,7 @@ const TEMOINS = [
   { id: 'victime', qui: 'Victime', article: 'la victime', bonjour: 'Bonjour madame, gendarmerie nationale.', ou: 'Maison cambriolée', lieu: VICTIME, look: { modele: 'victime', peau: '#e6b797', cheveux: '#8a5a34', haut: '#54606e', bas: '#2c3442', chaussures: '#2b2b2b', detail: '#d9dde2', coiffure: 'longs' },
     questions: [
       { id: 'depart', texte: 'Quand êtes-vous partie de chez vous ?', reponse: 'Je suis partie hier. En rentrant, j’ai trouvé la porte forcée et tout était fouillé.', utile: true, note: 'La victime est partie de chez elle hier.' },
-      { id: 'vole', texte: "Qu'est-ce qui a disparu ?", reponse: 'Mes bijoux et mon ordinateur portable.', note: 'Bijoux et ordinateur portable volés.' },
+      { id: 'vole', texte: "Qu'est-ce qui a disparu ?", reponse: 'Mes bijoux et mon ordinateur portable.', utile: true, note: 'Bijoux et ordinateur portable volés.' },
       { id: 'touche', texte: 'Avez-vous touché à quelque chose ?', reponse: 'Non. Je suis restée dehors et je vous ai appelés tout de suite.', note: "Elle n'a touché à rien." }] },
   { id: 'voisin', qui: 'Voisin', article: 'le voisin', bonjour: 'Bonjour monsieur, gendarmerie nationale.', ou: 'Voisin', lieu: VOISIN, look: { modele: 'voisin', peau: '#dba98a', cheveux: '#a9a59d', haut: '#6b7a5a', bas: '#4a4f5a', chaussures: '#3a2c22', detail: '#e9e6dc', coiffure: 'courts' },
     questions: [
@@ -39,11 +41,11 @@ const RECHERCHE = 70; // secondes de patrouille avant que la flèche montre l'ho
 const INDICE = 22; // secondes de recherche avant que la flèche montre la caméra
 
 export function creerCambriolage(K) {
-  const { o, M } = K, X = v => LOTISSEMENT.x + v, Z = v => LOTISSEMENT.z + v; let decor = null, su = new Set(), camera = false, cherche = 0, face = null, chasse = false, vus = new Set(), controle = null, geste = 0, refus = 0, axe = null, carteVisible = false;
+  const { o, M } = K, X = v => LOTISSEMENT.x + v, Z = v => LOTISSEMENT.z + v; let decor = null, su = new Set(), camera = false, cherche = 0, face = null, chasse = false, vus = new Set(), controle = null, geste = 0, refus = 0, axe = null, carteVisible = false, sac = null, ouvre = 0, fers = null, mains = 0, garde = false; const A = new THREE.Vector3(), B = new THREE.Vector3();
   const lieu = { ...LOTISSEMENT, zones: ZONES_LOT, blocs: [], zmin: -1, dedans: () => false, ...CHAUSSEE_LOT, gens: [] }, FIXES = [...TEMOINS.map(t => t.lieu), { x: CAMERA.x, z: CAMERA.z }];
   /** Décor et personnages, créés la première fois qu'on en a besoin. */
   function installer() {
-    if (!decor) { decor = creerLotissement(K.scene); lieu.blocs = decor.blocs; for (const t of TEMOINS) { t.m = creerHabitant(t.look); decor.g.add(t.m); } for (const q of PASSANTS) { q.m = creerHabitant(q.look); if (q.bon) q.photo = o.portrait(q.m); decor.g.add(q.m); } }
+    if (!decor) { decor = creerLotissement(K.scene); lieu.blocs = decor.blocs; for (const t of TEMOINS) { t.m = creerHabitant(t.look); decor.g.add(t.m); } for (const q of PASSANTS) { q.m = creerHabitant(q.look); if (q.bon) { q.photo = o.portrait(q.m); sac = creerSac(q.m); } decor.g.add(q.m); } }
     decor.g.visible = true; for (const t of TEMOINS) { t.m.position.set(t.lieu.x, .04, t.lieu.z); t.cap = t.lieu.cap; t.m.rotation.y = t.cap; }
     for (const q of PASSANTS) { q.x = (q.a + q.b) / 2; q.sens = 1; q.cap = Math.PI / 2; q.vit = 0; q.m.visible = false; } lieu.gens = [...FIXES];
   }
@@ -106,29 +108,50 @@ export function creerCambriolage(K) {
       await K.garder(o.erreur(MOTIFS.find(m => m[0] === v)[2], LIEU_CONTROLE)); texte = "Ce n'est pas une raison. Pourquoi vous me contrôlez ?";
     }
     o.etat('mission'); await K.dit('Vous', RAISON); refus = 0; await K.dit('Homme', "D'accord… Voilà ma carte d'identité."); K.mot("L'homme donne sa carte d'identité."); geste = 1; await K.garder(o.pause(.5)); carteVisible = true; await K.garder(o.pause(1));
-    if (!o.seconde()) await K.garder(o.montrerCarte(q.carte, q.photo)); else await K.garder(o.pause(1.2)); carteVisible = false; geste = 0; o.etat('mission'); K.mot('Le chef rend compte au CORG.'); o.sonRadio();
-    await K.dit('Vous', "CORG de patrouille : nous contrôlons un homme qui correspond au signalement. Son identité est relevée, nous la transmettons aux enquêteurs."); await K.dit(o.CORG, 'Reçu patrouille. Les enquêteurs vont comparer avec les images de la caméra.'); o.dire();
-    vus.add(q.id); M.fini = true; for (const e of K.gens()) e.vise = null; K.libre(); o.bilan();
+    if (!o.seconde()) await K.garder(o.montrerCarte(q.carte, q.photo)); else await K.garder(o.pause(1.2)); carteVisible = false; geste = 0; o.etat('mission'); await fouiller(q); await interpeller(q);
+    K.mot('Le chef rend compte au CORG.'); o.sonRadio(); await K.dit('Vous', "CORG de patrouille : un homme interpellé dans le lotissement. Il correspond au signalement et il avait les bijoux volés dans son sac à dos."); await K.dit(o.CORG, 'Reçu patrouille. Les enquêteurs sont prévenus.'); o.dire();
+    vus.add(q.id); M.fini = garde = true; for (const e of K.gens()) e.vise = null; K.libre(); { const [chef, , appui] = K.gens(), e = appui.joue ? chef : appui; e.garde = true; e.vise = { x: q.x, z: Z(q.z) }; } o.bilan();
+  }
+  /** L'homme pose son sac entre le chef et lui, et l'ouvre. */
+  async function fouiller(q) {
+    const n = [Math.sin(axe.c), Math.cos(axe.c)], x = axe.x + n[0] * .72, z = axe.z + n[1] * .72, [chef, , appui] = K.gens(); K.mot("Le chef demande à l'homme d'ouvrir son sac à dos.");
+    await K.dit('Vous', "Merci. Qu'avez-vous dans votre sac à dos ? Ouvrez-le, s'il vous plaît."); await K.dit('Homme', 'Euh… Rien de spécial. Tenez, regardez.'); o.dire();
+    sac.poser(K.scene, x, z, axe.c); ouvre = .001; chef.vise = { x, z, baisse: 1.02 }; appui.vise = { x, z, baisse: .5 }; await K.jusqua(() => ouvre >= 1); K.plan('sac'); K.mot('Des bijoux sont cachés dans le sac à dos.'); await K.garder(o.pause(.7));
+    await K.dit('Vous', "Des bijoux ! La victime du 8 rue des Lilas s'est justement fait voler les siens."); await K.dit('Homme', 'Je… Je les ai trouvés.'); o.dire(); K.plan('controle'); chef.vise = appui.vise = { x: axe.x, z: axe.z };
+  }
+  /** Le chef donne l'ordre, l'appui passe derrière l'homme et le menotte. */
+  async function interpeller(q) {
+    const [chef, , appui] = K.gens(), MOI = appui.joue ? 'Moi' : 'Gendarme en appui';
+    if (chef.joue) await K.attendre("Ordre à l'appui : interpeller l'homme", "Donne à l'appui l'ordre d'interpeller l'homme."); K.mot("Le chef ordonne l'interpellation."); await K.dit('Vous', 'Appui, interpelle cet homme !'); o.dire();
+    if (appui.joue) await K.attendre("Interpeller l'homme", "Le chef te l'ordonne : interpelle l'homme."); K.mot(appui.joue ? "Tu interpelles l'homme." : "L'appui interpelle l'homme.");
+    await K.dit(MOI, 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire(); appui.vers = [[axe.x - Math.sin(axe.c) * .6, axe.z - Math.cos(axe.c) * .6]]; { const d = K.temps(); await K.jusqua(() => !appui.vers.length || K.temps() - d > 4); }
+    mains = .001; await K.jusqua(() => mains >= 1); fers = o.menottes(); K.scene.add(fers); await K.garder(o.pause(.9)); await K.dit(MOI, 'Menottes passées.'); o.dire();
   }
   /** Ils se promènent, et s'arrêtent quand un gendarme ou la voiture approche. */
   function promener(dt, t) {
     for (const q of PASSANTS) {
-      const P = o.patrouille, d = loinDe(q), stop = controle === q || d < 6 || Math.hypot(P.x - X(q.x), P.z - Z(q.z)) < 5 || K.gens().some(e => !e.assis && loinDe(q, e) < 2.5);
+      const P = o.patrouille, d = loinDe(q), stop = garde && q.bon || controle === q || d < 6 || Math.hypot(P.x - X(q.x), P.z - Z(q.z)) < 5 || K.gens().some(e => !e.assis && loinDe(q, e) < 2.5);
       q.vit += ((stop ? 0 : q.v) - q.vit) * (1 - Math.exp(-5 * dt)); q.x += q.sens * q.vit * dt; if (q.x > q.b) q.sens = -1; else if (q.x < q.a) q.sens = 1;
-      const chef = K.gens()[0], but = controle === q && chef ? Math.atan2(chef.x - X(q.x), chef.z - Z(q.z)) : stop && d < 6 ? Math.atan2(M.p.x - X(q.x), M.p.z - Z(q.z)) : q.sens * Math.PI / 2; q.cap += angle(but - q.cap) * (1 - Math.exp(-4 * dt));
+      const chef = K.gens()[0], but = q.bon && garde ? axe.c : controle === q && chef ? Math.atan2(chef.x - X(q.x), chef.z - Z(q.z)) : stop && d < 6 ? Math.atan2(M.p.x - X(q.x), M.p.z - Z(q.z)) : q.sens * Math.PI / 2; q.cap += angle(but - q.cap) * (1 - Math.exp(-4 * dt));
       q.m.position.set(q.x, .04, q.z); q.m.rotation.y = q.cap; K.animer(q.m, q.vit < .12 ? 0 : q.vit, dt, t); if (!q.bon) continue;
       q.r = (q.r ?? 0) + (refus * (controle === q ? 1 : 0) - (q.r ?? 0)) * (1 - Math.exp(-6 * dt)); q.g = (q.g ?? 0) + (geste * (controle === q ? 1 : 0) - (q.g ?? 0)) * (1 - Math.exp(-6 * dt)); const u = q.m.userData.os;
       if (q.r > .01) { const k = q.r; u.brasG.rotation.set(-.42 * k, 0, .1); u.coudeG.rotation.set(-1.25 * k, 0, -.7 * k); u.brasD.rotation.set(-.55 * k, 0, -.06); u.coudeD.rotation.set(-1.3 * k, 0, .7 * k); u.tete.rotation.y = Math.sin(t * 5) * .22 * k * Math.max(0, Math.sin(t * .9)); } // bras croisés, il fait non de la tête
       if (q.g > .01) { u.brasD.rotation.set(-.75 * q.g, 0, -.05); u.coudeD.rotation.set(-.65 * q.g, 0, 0); }
+      if (ouvre > 0) { ouvre = Math.min(1, ouvre + dt / 1.5); sac.avancer(ouvre); if (ouvre < 1) { const k = Math.sin(ouvre * Math.PI); u.corps.rotation.x += .45 * k; for (const n of ['G', 'D']) { u['bras' + n].rotation.x = -.7 * k; u['coude' + n].rotation.x = -.4 * k; } } }
+      if (mains > 0) { // les bras passent dans le dos, puis les menottes relient les poignets
+        mains = Math.min(1, mains + dt / 1.1); const k = mains * mains * (3 - 2 * mains); for (const [n, c] of [['G', 1], ['D', -1]]) { u['bras' + n].rotation.set(.64 * k, 0, c * (.1 + .43 * k)); u['coude' + n].rotation.set(-.45 * k, 0, -c * 1.38 * k); } u.tete.rotation.set(.2 * k, 0, 0);
+        if (fers) { q.m.updateWorldMatrix(true, true); u.mainG.getWorldPosition(A); u.mainD.getWorldPosition(B); fers.position.copy(A).add(B).multiplyScalar(.5); fers.quaternion.copy(q.m.quaternion); } if (M.phase !== 'libre') { const a = K.gens()[2]?.m.userData.os, j = Math.min(1, mains * 2); if (a) for (const [n, c] of [['G', 1], ['D', -1]]) { a['bras' + n].rotation.set(-.55 * j, 0, -c * .12 * j); a['coude' + n].rotation.set(-.6 * j, 0, 0); } }
+      }
       const c = o.petite(); if (controle === q) { if (c.visible = carteVisible) { q.m.updateWorldMatrix(true, true); u.mainD.getWorldPosition(c.position); c.position.y += .07; c.rotation.y = q.cap; } }
     }
   }
   const suivant = () => TEMOINS.find(t => !utiles(t));
   const histoire = {
     lieu, devant: [[-1.2, 5.2], [.5, 5.3], [2.1, 5.2]], annonce: 'CORG à patrouille : cambriolage au 8 rue des Lilas. La victime vous attend devant chez elle.', route: 'Direction : 8 rue des Lilas.', arrivee: "C'est ici, au 8. Interrogeons la victime et le voisin.",
-    preparer: () => { installer(); su = new Set(); camera = chasse = carteVisible = false; vus = new Set(); controle = axe = null; geste = refus = 0; for (const q of PASSANTS) q.r = q.g = 0; cherche = 0; face = null; for (const t of TEMOINS) t.salue = false; },
+    preparer: () => { installer(); su = new Set(); camera = chasse = carteVisible = false; vus = new Set(); controle = axe = null; geste = refus = 0; ouvre = mains = 0; garde = false; fers?.removeFromParent(); fers = null; sac.porter(); for (const q of PASSANTS) { q.r = q.g = 0; for (const a of Object.values(q.m.userData.os)) a?.rotation?.set(0, 0, 0); } cherche = 0; face = null; for (const t of TEMOINS) t.salue = false; },
     action: () => { const q = pres(); return passant() ? o.seconde() ? 'Laisser le chef contrôler cet homme' : 'Contrôler cet homme' : !q ? '' : q === 'camera' ? 'Regarder la caméra' : `${o.seconde() ? 'Laisser le chef interroger' : 'Interroger'} ${q.article}`; },
     agir: () => { const q = pres(), h = passant(); if (h) { controler(h); return true; } if (!q) return false; if (q === 'camera') regarder(); else interroger(q); return true; },
+    garde: () => garde,
     auVolant: () => chasse && !M.fini ? PASSANTS.some(q => !vus.has(q.id) && loinDe(q) < 14) ? "Arrête-toi et descends pour contrôler quelqu'un." : cherche > 6 ? CHERCHER : '' : '',
     etape: () => { if (chasse) { const q = PASSANTS.find(k => k.bon); return cherche > RECHERCHE && !M.fini ? { x: X(q.x), z: Z(q.z), nom: 'Homme recherché' } : null; } if (M.phase !== 'libre') return null; const t = suivant(); return t ? { x: X(t.lieu.x), z: Z(t.lieu.z + 1.4), nom: t.ou } : !camera && cherche > INDICE ? { x: X(CAMERA.x), z: Z(CAMERA.z - 1.6), nom: 'Caméra' } : null; },
     consigne: () => { if (chasse) return passant() ? 'Correspond-il au signalement ?' : CHERCHER; const t = suivant(), q = pres(); return q === 'camera' ? 'Regarde la caméra, en haut du poteau.' : q && !utiles(q) ? `Interroge ${q.article}.` : t ? t.id === 'victime' ? 'Va interroger la victime, devant la maison cambriolée.' : 'Va interroger le voisin, sur le pas de sa porte.' : cherche > INDICE ? "Va voir la caméra, de l'autre côté de la rue." : 'Cherche un autre indice dans la rue.'; },
@@ -144,6 +167,7 @@ export function creerCambriolage(K) {
     cadrer: (plan, vise, etroit) => {
       if (plan === 'entretien' && face) { const c = face.lieu.cap, n = [Math.sin(c), Math.cos(c)], r = [Math.cos(c), -Math.sin(c)], a = etroit ? 4.6 : 3.7, b = etroit ? -1.5 : -1.9, x = X(face.lieu.x), z = Z(face.lieu.z); vise(x + n[0] * a + r[0] * b, 2.15, z + n[1] * a + r[1] * b, x + n[0] * .4 + r[0] * .35, etroit ? .75 : .95, z + n[1] * .4 + r[1] * .35); return true; }
       if (plan === 'controle' && axe) { const { c, s, x, z } = axe, n = [Math.sin(c), Math.cos(c)], r = [Math.cos(c) * s, -Math.sin(c) * s], a = etroit ? 6.2 : 4.3, b = etroit ? -3.3 : -2.9; vise(x + n[0] * a + r[0] * b, etroit ? 4.2 : 3.2, z + n[1] * a + r[1] * b, x + r[0] * .5, etroit ? -.3 : .35, z + r[1] * .5); return true; }
+      if (plan === 'sac' && axe) { const { c, s, x, z } = axe, n = [Math.sin(c), Math.cos(c)], r = [Math.cos(c) * s, -Math.sin(c) * s], a = .72; vise(x + n[0] * (a + .45) + r[0] * (etroit ? .9 : .62), etroit ? 1.5 : 1.1, z + n[1] * (a + .45) + r[1] * (etroit ? .9 : .62), x + n[0] * a, etroit ? -.2 : -.1, z + n[1] * a); return true; }
       if (plan === 'camera') { vise(X(CAMERA.x + (etroit ? 2.2 : 3.4)), 1.5, Z(etroit ? 9.4 : 10.6), X(CAMERA.x + .3), etroit ? 2.3 : 2.75, Z(CAMERA.z)); return true; }
       if (plan === 'fin') { vise(X(etroit ? 1 : 2), 3.1, Z(etroit ? 15 : 12.5), X(-4.5), etroit ? .7 : 1.1, Z(-1)); return true; }
       return false;
@@ -151,10 +175,10 @@ export function creerCambriolage(K) {
   };
   return {
     histoire,
-    ranger: () => { if (decor) decor.g.visible = false; if (controle) o.petite().visible = false; face = controle = null; chasse = false; },
+    ranger: () => { if (decor) decor.g.visible = false; if (controle) o.petite().visible = false; fers?.removeFromParent(); fers = null; garde = false; sac?.porter(); face = controle = null; chasse = false; },
     bilan: () => {
       const L = []; for (const t of TEMOINS) { const n = t.questions.filter(q => su.has(q.id)).map(q => q.note), oubli = reste(t); if (n.length) L.push({ lieu: t.qui, texte: n.join(' ') + (oubli.length ? ` Non demandé : « ${oubli.map(q => q.texte).join(' », « ')} »` : '') }); }
-      if (camera) L.push({ lieu: 'Caméra de la rue', texte: 'Repérée ; les images depuis hier sont demandées.' }); if (M.fini) L.push({ lieu: LIEU_CONTROLE, texte: "Homme correspondant au signalement contrôlé (article 78-2 du code de procédure pénale). Il a d'abord refusé, puis présenté sa carte d'identité ; son identité est transmise aux enquêteurs." }); return L;
+      if (camera) L.push({ lieu: 'Caméra de la rue', texte: 'Repérée ; les images depuis hier sont demandées.' }); if (M.fini) L.push({ lieu: LIEU_CONTROLE, texte: "Homme correspondant au signalement contrôlé (article 78-2 du code de procédure pénale). Il a d'abord refusé, puis présenté sa carte d'identité. Les bijoux de la victime étaient dans son sac à dos : l'appui l'a interpellé et menotté." }); return L;
     },
   };
 }
