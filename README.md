@@ -4,7 +4,7 @@ Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joue
 
 À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, ou directement l'intervention pour violences intrafamiliales (VIF). Le bouton TPV / FPV (touche V) change de vue à tout moment.
 
-Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). L'homme refuse de les laisser entrer et demande quelle loi autorise les gendarmes à entrer ; le chef cite l'article 122-7 du code pénal (état de nécessité), puis la patrouille entre dans l'appartement. La réponse du chef est la constante `LOI` de `js/mission.js`.
+Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). L'homme refuse de les laisser entrer et demande quelle loi autorise les gendarmes à entrer ; le chef cite le flagrant délit (article 53 du code de procédure pénale), puis la patrouille entre dans l'appartement. La réponse du chef est la constante `LOI` de `js/mission.js`.
 
 ## Lancer le jeu
 

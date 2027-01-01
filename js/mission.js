@@ -10,7 +10,7 @@ const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a
 
 /** o : ce que la mission emprunte au jeu (voir jeu.js). */
 /** Réponse du chef à l'homme qui demande quelle loi autorise à entrer. */
-const LOI = "L'article 122-7 du code pénal : l'état de nécessité. Une femme a crié, elle est peut-être en danger. On entre.";
+const LOI = "Le flagrant délit, article 53 du code de procédure pénale. Des voisins viennent d'entendre une femme crier : des violences sont peut-être en cours. On entre.";
 export function creerMission(o) {
   const { scene, camera, patrouille, animer, voile } = o, rue = creerRue(scene); creerBrigade(scene);
   const mari = creerHabitant(MARI); mari.visible = false; rue.g.add(mari);
@@ -106,7 +106,7 @@ export function creerMission(o) {
     hote = { x: mari.position.x, z: mari.position.z, cap: mari.rotation.y, v: 0, vers: [[3.05, -2.05]] };
     [[4.5, -3.5], [3.75, -4.5], [4.1, -2.45]].forEach(([x, z], i) => { const e = eux[i]; e.attente = [.7, 3, 1.7][i]; e.vers = [...(i ? [[RX(1.55), PORTE.z]] : []), [RX(3.4), PORTE.z], [RX(x), z]]; });
     await jusqua(() => t0 > 2.6); plan = 'appart'; await jusqua(() => eux.every(e => !e.vers.length) || t0 > 12); await garder(o.pause(1.4));
-    bilan = "Le chef a cité l'article 122-7 du code pénal (état de nécessité) et la patrouille est entrée dans l'appartement. À suivre…"; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
+    bilan = "Le chef a cité le flagrant délit (article 53 du code de procédure pénale) et la patrouille est entrée dans l'appartement. À suivre…"; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
   };
   M.agir = () => { if (document.body.classList.contains('cine')) return false; if (M.peutToquer()) { M.toquer(); return true; } return false; };
   M.ligneBilan = () => bilan && { lieu: '15 rue de la Paix', texte: bilan };
