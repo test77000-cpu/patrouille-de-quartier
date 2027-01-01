@@ -1,12 +1,12 @@
 # Patrouille de quartier
 
-Simulation 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
+Simulation 3D à la troisième ou à la première personne, dans le navigateur. L'utilisateur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). L'utilisateur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
 
-À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, l'intervention pour violences intrafamiliales (VIF) ou le cambriolage. Le bouton TPV / FPV (touche V) change de vue à tout moment.
+À l'accueil (ou dans le menu de pause), l'utilisateur choisit la scène : les contrôles, l'intervention pour violences intrafamiliales (VIF) ou le cambriolage. Le bouton TPV / FPV (touche V) change de vue à tout moment.
 
-Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et sonne à la porte en surbrillance (E). Personne ne se tient face à la porte : celui qui toque est sur le côté droit. L'homme refuse de les laisser entrer et demande ce qui les y autorise. Le chef choisit entre trois réponses : flagrant délit (la bonne, article 53 du code de procédure pénale), décision du chef de patrouille, assentiment express de l'occupant. La patrouille entre ensuite dans l'appartement. Le chef trouve une femme blessée dans la chambre, puis donne à l'appui l'ordre d'interpeller l'homme (E) ; en appui, c'est le joueur qui l'interpelle. L'appui descend ensuite l'homme menotté jusqu'à la voiture et l'y fait monter ; le joueur prend le volant et le conduit à la brigade. Dans `js/mission.js`, la réponse du chef est la constante `LOI` et les explications des mauvaises réponses sont dans `REFUS`.
+Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. L'utilisateur dirige l'équipe dans l'immeuble, monte au premier étage et sonne à la porte en surbrillance (E). Personne ne se tient face à la porte : celui qui toque est sur le côté droit. L'homme refuse de les laisser entrer et demande ce qui les y autorise. Le chef choisit entre trois réponses : flagrant délit (la bonne, article 53 du code de procédure pénale), décision du chef de patrouille, assentiment express de l'occupant. La patrouille entre ensuite dans l'appartement. Le chef trouve une femme blessée dans la chambre, puis donne à l'appui l'ordre d'interpeller l'homme (E) ; en appui, c'est l'utilisateur qui l'interpelle. L'appui descend ensuite l'homme menotté jusqu'à la voiture et l'y fait monter ; l'utilisateur prend le volant et le conduit à la brigade. Dans `js/mission.js`, la réponse du chef est la constante `LOI` et les explications des mauvaises réponses sont dans `REFUS`.
 
-Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Une fois le signalement diffusé, la patrouille parcourt le lotissement, à pied ou en voiture. Elle y croise trois hommes, dont un seul correspond à la description. Pour le contrôler, le chef se place en face, l'appui derrière lui et la couverture de l'autre côté, tournée vers l'extérieur. L'homme refuse de montrer sa pièce d'identité : le chef choisit alors le motif du contrôle (la bonne réponse est le signalement, article 78-2 du code de procédure pénale). Il présente alors sa carte d'identité, puis ouvre son sac à dos à la demande du chef : les bijoux volés sont dedans. Le chef ordonne à l'appui de l'interpeller (E) ; en appui, c'est le joueur qui le menotte. Dans `js/cambriolage.js`, les questions et les réponses sont dans `TEMOINS`, les passants dans `PASSANTS` et les motifs dans `MOTIFS`. L'appui conduit ensuite l'homme menotté à la voiture, et le joueur prend le volant pour le ramener à la brigade.
+Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Une fois le signalement diffusé, la patrouille parcourt le lotissement, à pied ou en voiture. Elle y croise trois hommes, dont un seul correspond à la description. Pour le contrôler, le chef se place en face, l'appui derrière lui et la couverture de l'autre côté, tournée vers l'extérieur. L'homme refuse de montrer sa pièce d'identité : le chef choisit alors le motif du contrôle (la bonne réponse est le signalement, article 78-2 du code de procédure pénale). Il présente alors sa carte d'identité, puis ouvre son sac à dos à la demande du chef : les bijoux volés sont dedans. Le chef ordonne à l'appui de l'interpeller (E) ; en appui, c'est l'utilisateur qui le menotte. Dans `js/cambriolage.js`, les questions et les réponses sont dans `TEMOINS`, les passants dans `PASSANTS` et les motifs dans `MOTIFS`. L'appui conduit ensuite l'homme menotté à la voiture, et l'utilisateur prend le volant pour le ramener à la brigade.
 
 ## Lancer la simulation
 
@@ -21,8 +21,8 @@ Puis ouvrir http://localhost:8000
 ## Modes
 
 - **Mode facile** : les autres gendarmes se placent automatiquement.
-- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, la simulation affiche une carte vue du haut : chaque gendarme est sélectionné à son tour, un clic sur la carte le pose (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
-- « Placement conseillé » montre sur la carte une bonne disposition, et l'écart avec celle du joueur.
+- **Mode difficile** : l'utilisateur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, la simulation affiche une carte vue du haut : chaque gendarme est sélectionné à son tour, un clic sur la carte le pose (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
+- « Placement conseillé » montre sur la carte une bonne disposition, et l'écart avec celle de l'utilisateur.
 
 ## Personnages
 
@@ -32,7 +32,7 @@ Puis ouvrir http://localhost:8000
 - **Gendarme en appui** : il surveille la personne contrôlée et passe les menottes.
 - **Gendarme en couverture** : il surveille les alentours, la porte ou l'avant de la voiture.
 
-Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gendarmes le suivent. Près d'une personne à contrôler, ils attendent : le joueur s'arrête à sa place et clique sur « Appui en place » ou « Couverture en place ». Les deux autres se placent alors autour de lui, et le chef, dirigé par l'ordinateur, mène le contrôle. En mode facile, un anneau jaune montre la place conseillée.
+Dans les deux derniers rôles, l'utilisateur ouvre la marche et les deux autres gendarmes le suivent. Près d'une personne à contrôler, ils attendent : l'utilisateur s'arrête à sa place et clique sur « Appui en place » ou « Couverture en place ». Les deux autres se placent alors autour de lui, et le chef, dirigé par l'ordinateur, mène le contrôle. En mode facile, un anneau jaune montre la place conseillée.
 
 ## Commandes
 
@@ -64,13 +64,13 @@ Les réglages (vue, son, vitesse de la caméra, taille des textes, côté du pou
 - `js/modeles.js` : création de tous les objets 3D (modèles Blender, ou versions simples si les fichiers manquent)
 - `js/blender.js` : chargement des modèles et pilotage des squelettes
 - `js/monde.js` : le quartier, les obstacles, les portes et les habitants
-- `js/jeu.js` : déplacements, collègues, caméra et contrôle d'identité
+- `js/simulation.js` : déplacements, collègues, caméra et contrôle d'identité
 - `js/lieux.js` : la brigade, la rue de la Paix, l'immeuble et le lotissement
 - `js/mission.js` : les interventions (VIF, cambriolage), leurs dialogues et leurs caméras
 - `js/cambriolage.js` : les témoins, la caméra de rue et le bilan du cambriolage
 - `js/sac.js` : le sac à dos et les bijoux volés
 - `js/vehicule.js` : la voiture de gendarmerie et ses trajets
-- `js/volant.js` : la conduite par le joueur
+- `js/volant.js` : la conduite par l'utilisateur
 - `modeles/` : personnages, décor (`.glb`) et textures exportés de Blender
 - `blender/` : scripts qui fabriquent ces modèles
 - `lib/` : Three.js 0.170.0 (licence MIT)

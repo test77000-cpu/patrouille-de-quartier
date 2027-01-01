@@ -12,7 +12,7 @@ const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a
 
 const EPOUSE = { peau: '#eac0a0', cheveux: '#33231a', haut: '#8b6f9c', bas: '#3d4a63', chaussures: '#2b2b2b', detail: '#5d4a6b', coiffure: 'longs', modele: 'epouse' };
 
-/** o : ce que la mission emprunte au jeu (voir jeu.js). */
+/** o : ce que la mission emprunte à la simulation (voir simulation.js). */
 /** Réponse du chef à l'homme qui demande quelle loi autorise à entrer. */
 const LOI = "Le flagrant délit, article 53 du code de procédure pénale. Des voisins viennent d'entendre une femme crier : des violences sont peut-être en cours. On entre.";
 /** Mauvaises réponses : pourquoi elles n'autorisent pas à entrer. */
