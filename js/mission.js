@@ -7,7 +7,7 @@ import { creerHabitant } from './modeles.js';
 import { SIEGES, asseoir, lever } from './trajet.js';
 
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), amorti = (a, b, v, dt) => a + (b - a) * (1 - Math.exp(-v * dt));
-const VOILE = .35, PORTE = COTES.porte, FILE = 1.05;
+const VOILE = .35, PORTE = COTES.porte, ENTREE = COTES.entree, FILE = 1.05;
 const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a80', chaussures: '#f2f2f2', detail: '#2a1a1c', coiffure: 'courts', modele: 'mari' };
 
 const EPOUSE = { peau: '#eac0a0', cheveux: '#33231a', haut: '#8b6f9c', bas: '#3d4a63', chaussures: '#2b2b2b', detail: '#5d4a6b', coiffure: 'longs', modele: 'epouse' };
@@ -82,7 +82,7 @@ export function creerMission(o) {
   /* ---------- 2. La rue de la Paix ---------- */
   // Au pied de la voiture, puis devant l'immeuble (repère du lieu)
   const STOP = () => [[52, 8.7], [15, 8.7], [10, 7.7], [2.9, 7.7]].map(([x, z]) => [L.x + x, L.z + z]), DEBOUT = () => [[2.4, 6.15], [4.9, 6.1], [3.6, 6.15]].map(([x, z]) => [L.x + x, 0, L.z + z, Math.PI]);
-  const VIF = { lieu: LRUE, devant: [[-.9, 4.7], [.9, 5], [2.4, 4.9]], annonce: 'CORG à patrouille : violences intrafamiliales au 15 rue de la Paix. Des voisins ont entendu une femme crier au premier étage.', route: 'Direction : 15 rue de la Paix.', arrivee: "C'est ici, au 15. L'appel vient du premier étage." };
+  const VIF = { lieu: LRUE, devant: [[ENTREE, 4.7], [ENTREE + 1.75, 5], [ENTREE + 3.3, 4.9]], annonce: 'CORG à patrouille : violences intrafamiliales au 15 rue de la Paix. Des voisins ont entendu une femme crier au premier étage.', route: 'Direction : 15 rue de la Paix.', arrivee: "C'est ici, au 15. L'appel vient du premier étage." };
   async function route() {
     M.phase = 'route'; mot = H.route;
     await rideau(true, () => { embarquer(false); patrouille.conduire(STOP(), 11, true); plan = 'rue'; M.p.set(L.x + 2, 0, L.z + 5); });
@@ -157,7 +157,7 @@ export function creerMission(o) {
   }
 
   /* ---------- 5. L'homme menotté descend jusqu'à la voiture, puis on le conduit à la brigade ---------- */
-  const DESCENTE = [[3.3, PORTE.z], [1.35, PORTE.z], [.7, -6.6], [.5, -7.6], [-1.4, -7.6], [-1.42, -6.8], [-1.42, -1.75], [-1.1, -1.25], [0, -1.2], [0, .9], [1.7, 5]];
+  const DESCENTE = [[3.3, PORTE.z], [1.35, PORTE.z], [.7, -6.6], [.5, -7.6], [-1.4, -7.6], [-1.42, -6.8], [ENTREE, -1.75], [ENTREE, .9], [1.7, 5]];
   function escorter() {
     const appui = eux[2]; escorte = appui; for (const e of eux) e.garde = e.vise = e.fige = null; hote.dos = null; hote.vers = []; hote.y = 3;
     if (!appui.joue) { appui.auto = DESCENTE.map(([x, z]) => [RX(x), z]); { const [x, z] = patrouille.portiere({ x: RX(2), z: 0 }, 2.1); appui.auto.push([x, z]); } }
@@ -205,12 +205,12 @@ export function creerMission(o) {
     if (M.phase !== 'libre') return null; if (H.etape) return H.etape(); const x = M.p.x - RUE.x, { y, z } = M.p;
     if (escorte || transport) { // le chemin inverse, jusqu'à la voiture
       const nom = 'Voiture'; if (y > 2.6) return x > 1.9 ? { x: RX(x > 2.5 && Math.abs(z - PORTE.z) > .2 ? Math.max(x - .6, 3) : 1.3), z: PORTE.z, nom } : x > -.9 && z > -7.2 ? { x: RX(.3), z: -7.9, nom } : { x: RX(-1.42), z: x > -1.05 ? -7.9 : -4, nom }; if (y > .15) return { x: RX(-1.42), z: -1.2, nom };
-      if (z < -.4) return { x: RX(0), z: x < -.5 ? -1.2 : .9, nom }; const [a, b] = patrouille.portiere(M.p); return transport && M.peutConduire() ? null : { x: a, z: b, nom };
+      if (z < -.4) return { x: RX(ENTREE), z: x > -.95 ? -1.2 : .9, nom }; const [a, b] = patrouille.portiere(M.p); return transport && M.peutConduire() ? null : { x: a, z: b, nom };
     }
     if (aVoir && y > 2.6 && x > 2.5) return { x: RX(4.4), z: z > -4.6 ? -4.9 : -6.5, nom: 'Chambre' };
     if (y > 2.4 && x < -.9 && z > -7) return { x: RX(-1.4), z: -7.6, nom: 'Premier étage' }; if (y > 2.6 && x < -.1) return { x: RX(.5), z: -7.6, nom: 'Porte du premier étage' };
     if (y > 2.6) return { x: RX(1.45), z: PORTE.z, nom: 'Porte du premier étage' }; if (y > .15) return { x: RX(-1.4), z: -6.9, nom: 'Premier étage' };
-    return z > -.6 ? { x: RX(0), z: -1, nom: 'Entrée du 15' } : { x: RX(-1.4), z: x > -.95 ? z < -1.9 ? -1.2 : -1.6 : -3, nom: 'Escalier' };
+    return z > -.6 ? { x: RX(ENTREE), z: -1, nom: 'Entrée du 15' } : { x: RX(-1.4), z: x > -.95 ? z < -1.9 ? -1.2 : -1.6 : -3, nom: 'Escalier' };
   };
   M.consigne = () => {
     if (auVolant()) return !transport ? H.auVolant?.() ?? '' : L === LBRIGADE ? 'Arrête-toi devant la brigade.' : "Conduis l'homme à la brigade : suis la flèche jusqu'au bout de la rue.";
@@ -238,7 +238,7 @@ export function creerMission(o) {
     const fait = Math.hypot(M.p.x - ax, M.p.z - az) / dt; vitesse = amorti(vitesse, fait, 15, dt); e.x = M.p.x; e.z = M.p.z; e.y = amorti(e.y, M.p.y, 14, dt); e.v = vitesse;
     if (n > .05) e.cap += angle(Math.atan2(wx, wz) - e.cap) * (1 - Math.exp(-12 * dt)); else if (o.premiere()) e.cap += angle(o.regard().lacet + Math.PI - e.cap) * (1 - Math.exp(-8 * dt)); montrer(e, dt, t); if (n > .05) o.derriere(angle(e.cap - Math.PI));
     // Les deux autres : de chaque côté dehors, l'un derrière l'autre dans l'immeuble
-    const dans = L.dedans(M.p.z - L.z); if (dans && !trace.length) trace = [{ x: RX(0), y: 0, z: 1.6, d: 0 }]; if (!dans && trace.length && eux.every(q => q.joue || q.z > .9)) { trace = []; for (const q of eux) { q.file = false; q.s = 0; } }
+    const dans = L.dedans(M.p.z - L.z); if (dans && !trace.length) trace = [{ x: RX(ENTREE), y: 0, z: 1.6, d: 0 }]; if (!dans && trace.length && eux.every(q => q.joue || q.z > .9)) { trace = []; for (const q of eux) { q.file = false; q.s = 0; } }
     if (trace.length) { const a = trace[trace.length - 1], d = Math.hypot(M.p.x - a.x, M.p.z - a.z); if (d > .12) { trace.push({ x: M.p.x, y: M.p.y, z: M.p.z, d: a.d + d }); if (trace.length > 900) trace.splice(0, 200); } }
     const sol = L.z + L.zmin; let rang = 0;
     for (const q of eux) {

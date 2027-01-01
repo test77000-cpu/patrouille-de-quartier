@@ -52,12 +52,12 @@ export function creerBrigade(scene) {
 
 /* ---------- 15 rue de la Paix ---------- */
 /** Cotes (en mètres, repère de l'immeuble) : x vers la droite quand on regarde la façade, z vers la rue. */
-export const COTES = { etage: 3, bas: -2, haut: -6.5, porte: { x: 2.25, z: -3.4, l: 1 } };
+export const COTES = { entree: -1.42 /* x de la porte d'entrée, dans l'axe de l'escalier */, etage: 3, bas: -2, haut: -6.5, porte: { x: 2.25, z: -3.4, l: 1 } };
 /** Hauteur du sol dans l'escalier. */
 export const pente = z => Math.min(1, Math.max(0, (COTES.bas - z) / (COTES.bas - COTES.haut))) * COTES.etage;
 /** Zones où l'on marche (déjà réduites de la largeur d'un corps) ; y : hauteur du sol, ou fonction de z. */
 export const ZONES = [
-  { x0: -115, x1: 115, z0: .4, z1: 12.1, y: 0 }, { x0: -.42, x1: .42, z0: -.7, z1: .8, y: 0 }, // trottoir et rue, porte d'entrée
+  { x0: -115, x1: 115, z0: .4, z1: 12.1, y: 0 }, { x0: COTES.entree - .42, x1: COTES.entree + .42, z0: -.7, z1: .8, y: 0 }, // trottoir et rue, porte d'entrée
   { x0: -1.85, x1: 1.85, z0: -1.85, z1: -.55, y: 0 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.55, y: 0 }, // hall
   { x0: -1.8, x1: -1.02, z0: -6.95, z1: -1.7, y: pente }, // escalier
   { x0: -1.85, x1: 1.85, z0: -9, z1: -6.85, y: 3 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.6, y: 3 }, // palier et couloir du premier étage
@@ -72,18 +72,18 @@ export function creerRue(scene) {
   const crepi = std('#efdcc0'), pierre = std('#c9a98a'), bandeau = std('#f4ead8'), volet = std('#4f7d74'), tuile = std('#a3533b'), bois = std('#7a5236', { roughness: .6 });
   const peint = std('#e9e3d3', { emissive: '#e9e3d3', emissiveIntensity: .3 }), soubassement = std('#8fa7a0', { emissive: '#8fa7a0', emissiveIntensity: .22 }), plafond = std('#f4f2ec', { emissive: '#ffffff', emissiveIntensity: .3 }), carreau = sol('dalle', 5, 9, 1.4, '#cfc8bb'), marche = std('#b9b1a4'), metal = std('#2c3542', { roughness: .4, metalness: .5 });
   // Façade et murs extérieurs
-  mur(pierre, -7, -.8, 0, 3, -.2, 0); mur(pierre, .8, 7, 0, 3, -.2, 0); mur(pierre, -.8, .8, 2.3, 3, -.2, 0); mur(crepi, -7, 7, 3, 6.2, -.2, 0);
+  const E = COTES.entree; mur(pierre, -7, E - .8, 0, 3, -.2, 0); mur(pierre, E + .8, 7, 0, 3, -.2, 0); mur(pierre, E - .8, E + .8, 2.3, 3, -.2, 0); mur(crepi, -7, 7, 3, 6.2, -.2, 0);
   mur(crepi, -7, 7, 0, 6.2, -9.6, -9.4); mur(crepi, -7, -6.8, 0, 6.2, -9.4, -.2); mur(crepi, 6.8, 7, 0, 6.2, -9.4, -.2); for (const [a, b, c, d] of [[-7.08, 7.08, -.1, .08], [-7.08, 7.08, -9.68, -9.5], [-7.08, -6.9, -9.6, 0], [6.9, 7.08, -9.6, 0]]) pave(g, bandeau, a, b, 2.95, 3.12, c, d); pave(g, bandeau, -7.15, 7.15, 6.1, 6.3, -9.75, .15);
   { const s = new THREE.Shape(); s.moveTo(-5.2, 0).lineTo(5.2, 0).lineTo(0, 2.3).closePath(); const t = poser(g, new THREE.ExtrudeGeometry(s, { depth: 14.7, bevelEnabled: false }), tuile, -7.35, 6.3, -4.8); t.rotation.y = Math.PI / 2; } // toit à deux pans
   for (const x of [-4, 4.4]) pave(g, std('#b8765c'), x - .35, x + .35, 7.4, 9.1, -4, -3.3);
-  for (const x of [-5.2, -2.9, 2.9, 5.2]) { fenetre(g, x, 1.65, 0, volet); fenetre(g, x, 4.65, 0, volet); } fenetre(g, 0, 4.65, 0, null);
-  for (const s of [-1, 1]) { pave(g, bandeau, s * .8 - .1, s * .8 + .1, 0, 2.4, -.02, .07); const v = pave(g, bois, s * .73 - .025, s * .73 + .025, .02, 2.25, -.95, -.22); v.name = 'vantail'; } pave(g, bandeau, -.95, .95, 2.3, 2.5, -.02, .09); pave(g, bandeau, -1.3, 1.3, 2.62, 2.74, 0, .8);
-  enseigne(g, '15', '#16327e', '#ffffff', .42, .34, 1.32, 2, .02); enseigne(g, 'RUE DE LA PAIX', '#16327e', '#ffffff', 1.5, .4, -5.9, 2.72, .02);
+  for (const x of [-5.2, -2.9, 2.9, 5.2]) { if (x !== -2.9) fenetre(g, x, 1.65, 0, volet); fenetre(g, x, 4.65, 0, volet); } fenetre(g, 0, 4.65, 0, null);
+  for (const s of [-1, 1]) { pave(g, bandeau, E + s * .8 - .1, E + s * .8 + .1, 0, 2.4, -.02, .07); const v = pave(g, bois, E + s * .73 - .025, E + s * .73 + .025, .02, 2.25, -.95, -.22); v.name = 'vantail'; } pave(g, bandeau, E - .95, E + .95, 2.3, 2.5, -.02, .09); pave(g, bandeau, E - 1.3, E + 1.3, 2.62, 2.74, 0, .8);
+  enseigne(g, '15', '#16327e', '#ffffff', .42, .34, E + 1.32, 2, .02); enseigne(g, 'RUE DE LA PAIX', '#16327e', '#ffffff', 1.5, .4, -5.9, 2.72, .02);
   // Hall et couloirs : murs intérieurs, avec l'ouverture de l'appartement au premier étage
   const P = COTES.porte, z0 = P.z - P.l / 2, z1 = P.z + P.l / 2, deux = (x0, x1, a, b, y) => { mur(soubassement, x0, x1, y, y + 1.1, a, b); mur(peint, x0, x1, y + 1.1, y + 2.8, a, b); };
   deux(-2.4, -2.25, -9.4, -.2, 0); deux(-2.4, -2.25, -9.4, -.2, 3); deux(2.25, 2.4, -9.4, -.2, 0); deux(2.25, 2.4, -9.4, z0, 3); deux(2.25, 2.4, z1, -.2, 3); mur(peint, 2.249, 2.4, 5.1, 5.8, z0 - .01, z1 + .01);
   for (const y of [0, 3]) { pave(g, soubassement, -2.25, 2.25, y, y + 1.1, -9.4, -9.36, false); pave(g, peint, -2.25, 2.25, y + 1.1, y + 2.8, -9.4, -9.36, false); }
-  pave(g, soubassement, -2.25, 2.25, 3, 4.1, -.24, -.2, false); pave(g, peint, -2.25, 2.25, 4.1, 5.8, -.24, -.2, false); for (const s of [-1, 1]) pave(g, peint, s < 0 ? -2.25 : .8, s < 0 ? -.8 : 2.25, 0, 2.8, -.24, -.2, false); pave(g, peint, -.8, .8, 2.3, 2.8, -.24, -.2, false);
+  pave(g, soubassement, -2.25, 2.25, 3, 4.1, -.24, -.2, false); pave(g, peint, -2.25, 2.25, 4.1, 5.8, -.24, -.2, false); for (const s of [-1, 1]) pave(g, peint, s < 0 ? -2.25 : E + .8, s < 0 ? E - .8 : 2.25, 0, 2.8, -.24, -.2, false); pave(g, peint, E - .8, E + .8, 2.3, 2.8, -.24, -.2, false);
   pave(g, carreau, -2.25, 2.25, -.02, .02, -9.4, .0, false);
   mur(plafond, -.6, 2.25, 2.8, 2.99, -6.5, -.2); mur(plafond, -2.25, 2.25, 2.8, 2.99, -9.4, -6.5); mur(plafond, -2.25, -.6, 2.8, 2.99, -1.4, -.2); mur(plafond, -7, 7, 5.8, 6.1, -9.4, -.2);
   pave(g, carreau, -.6, 2.25, 2.99, 3, -6.5, -.2, false); pave(g, carreau, -2.25, 2.25, 2.99, 3, -9.4, -6.5, false); pave(g, carreau, -2.25, -.6, 2.99, 3, -1.4, -.2, false);
