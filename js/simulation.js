@@ -165,7 +165,6 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && etat === 'jeu' && dispositif) ouvrirPlacement(dispositif.groupe);
   if (e.code === 'KeyC') { volant.actif ? quitterVolant() : prendreVolant(); }
   if (e.code === 'KeyE') { e.preventDefault(); agir(); }
-  if (e.code === 'Space') sauter();
   if (e.code === 'Escape' && etat === 'carte') rendreCarte();
 });
 addEventListener('keyup', e => touches.delete(e.code)); addEventListener('blur', () => touches.clear());
@@ -198,7 +197,7 @@ $('vue').addEventListener('pointermove', e => {
   d.x = e.clientX; d.y = e.clientY;
 });
 for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e => { if (doigts.get(e.pointerId)?.marche) stick.x = stick.y = 0; doigts.delete(e.pointerId); });
-$('action').onclick = () => agir(); $('saut').onclick = () => sauter();
+$('action').onclick = () => agir();
 $('fond-carte').onclick = () => rendreCarte();
 let mode = 'facile';
 function choisirMode(m) {
@@ -337,7 +336,6 @@ function commencer(m, enVoiture = true) {
   else if (enVoiture) { etat = 'trajet'; lacet = tangage = 0; raccord = null; $('aide').hidden = true; $('passer-trajet').hidden = false; trajet.lancer(arriver); appelControles(); }
   else if (!reglages.tuto) lancerTuto();
 }
-function sauter() { if (etat === 'jeu' && moi.p.y === 0) moi.vy = 5.6; }
 
 /* ---------- Son ---------- */
 let audio = null, sonActif = true;

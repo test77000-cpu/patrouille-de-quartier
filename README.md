@@ -48,7 +48,6 @@ Dans les deux derniers rôles, l'utilisateur ouvre la marche et les deux autres 
 | Face au couteau : sortir le Taser, interpeller, faire monter dans la voiture (en appui) ; en donner l'ordre à l'appui (chef) ; automatique en couverture | E |
 | Monter dans la voiture pour la conduire, en descendre (à côté de la voiture) | C |
 | Conduire : avancer, freiner ou reculer, tourner | Z, S, Q et D |
-| Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
 | Aller directement à un contrôle (liste en haut à gauche) | 1 à 4 ou clic |
