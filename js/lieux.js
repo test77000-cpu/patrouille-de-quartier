@@ -57,6 +57,7 @@ export const ZONES = [
   { x0: -1.85, x1: 1.85, z0: -1.85, z1: -.55, y: 0 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.55, y: 0 }, // hall
   { x0: -1.8, x1: -1.02, z0: -6.95, z1: -1.7, y: pente }, // escalier
   { x0: -1.85, x1: 1.85, z0: -9, z1: -6.85, y: 3 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.6, y: 3 }, // palier et couloir du premier étage
+  { x0: 1.7, x1: 2.8, z0: -3.62, z1: -3.18, y: 3, appart: true }, { x0: 2.7, x1: 4.8, z0: -3.62, z1: -1.8, y: 3, appart: true }, { x0: 3.55, x1: 4.8, z0: -5.1, z1: -1.8, y: 3, appart: true }, // appartement, une fois la porte ouverte
 ];
 
 export function creerRue(scene) {

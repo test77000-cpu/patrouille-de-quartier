@@ -9,11 +9,13 @@ const VOILE = .35, PORTE = COTES.porte, SEUIL = { x: 1.3, z: PORTE.z }, FILE = 1
 const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a80', chaussures: '#f2f2f2', detail: '#2a1a1c', coiffure: 'courts', modele: 'mari' };
 
 /** o : ce que la mission emprunte au jeu (voir jeu.js). */
+/** Réponse du chef à l'homme qui demande quelle loi autorise à entrer. */
+const LOI = "L'article 122-7 du code pénal : l'état de nécessité. Une femme a crié, elle est peut-être en danger. On entre.";
 export function creerMission(o) {
   const { scene, camera, patrouille, animer, voile } = o, rue = creerRue(scene); creerBrigade(scene);
   const mari = creerHabitant(MARI); mari.visible = false; rue.g.add(mari);
   const M = { actif: false, phase: '', faite: false, p: new THREE.Vector3() }, attentes = [], V = new THREE.Vector3();
-  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, toque = 0, bilan = '';
+  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, toque = 0, entre = false, hote = null, bilan = '';
   let mot = null; // consigne pendant les scènes
   rue.surligner(0);
 
@@ -38,7 +40,7 @@ export function creerMission(o) {
   M.appeler = () => { preparer(); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(appel); };
   function preparer() {
     essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = toque = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
-    eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); prise = o.prise(); M.fini = false;
+    eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); prise = o.prise(); M.fini = entre = false; hote = null;
     o.libererPrise(); if (prise) prise.vers = null; // à partir d'ici, c'est la mission qui l'anime
   }
   async function brigade() {
@@ -99,7 +101,12 @@ export function creerMission(o) {
     }
     await dit('Vous', 'Des voisins ont entendu une femme crier. On souhaite entrer pour vérifier que tout va bien.');
     await dit('Homme', "Non, je refuse. Et d'abord, quelle loi vous autorise à entrer chez moi ?");
-    bilan = "L'homme refuse de vous laisser entrer et demande quelle loi vous y autorise. À suivre…"; M.fini = true; o.dire(); o.etat('mission'); M.phase = 'libre'; plan = null; ouvre = 0; o.sonPorte(); o.orienter(null); trace = []; for (const e of eux) { e.file = true; e.s = 0; } reprendreFile(); o.bilan();
+    await dit('Vous', LOI); o.dire(); entre = true; mot = "Vous entrez dans l'appartement."; plan = 'palier'; t0 = 0;
+    // L'homme s'écarte ; le chef entre, puis l'appui, puis la couverture
+    hote = { x: mari.position.x, z: mari.position.z, cap: mari.rotation.y, v: 0, vers: [[3.05, -2.05]] };
+    [[4.5, -3.5], [3.75, -4.5], [4.1, -2.45]].forEach(([x, z], i) => { const e = eux[i]; e.attente = [.7, 3, 1.7][i]; e.vers = [...(i ? [[RX(1.55), PORTE.z]] : []), [RX(3.4), PORTE.z], [RX(x), z]]; });
+    await jusqua(() => t0 > 2.6); plan = 'appart'; await jusqua(() => eux.every(e => !e.vers.length) || t0 > 12); await garder(o.pause(1.4));
+    bilan = "Le chef a cité l'article 122-7 du code pénal (état de nécessité) et la patrouille est entrée dans l'appartement. À suivre…"; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
   };
   M.agir = () => { if (document.body.classList.contains('cine')) return false; if (M.peutToquer()) { M.toquer(); return true; } return false; };
   M.ligneBilan = () => bilan && { lieu: '15 rue de la Paix', texte: bilan };
@@ -118,10 +125,11 @@ export function creerMission(o) {
   /** Hauteur du sol si l'on peut se tenir en (x, z) en venant de la hauteur y ; sinon null. */
   function solA(x, z, y) {
     if (z > .5 && x > RUE.x - .2 && Math.abs(x - patrouille.x) < 2.7 && Math.abs(z - patrouille.z) < 1.4) return null; // la voiture
-    let r = null; const X = x - RUE.x; for (const q of ZONES) if (X >= q.x0 && X <= q.x1 && z >= q.z0 && z <= q.z1) { const h = hauteur(q, z); if (Math.abs(h - y) < .4 && (r === null || Math.abs(h - y) < Math.abs(r - y))) r = h; } return r;
+    let r = null; const X = x - RUE.x; if (hote && y > 2 && Math.hypot(X - hote.x, z - hote.z) < .5) return null;
+    for (const q of ZONES) if ((!q.appart || entre) && X >= q.x0 && X <= q.x1 && z >= q.z0 && z <= q.z1) { const h = hauteur(q, z); if (Math.abs(h - y) < .4 && (r === null || Math.abs(h - y) < Math.abs(r - y))) r = h; } return r;
   }
   function pas(p, dx, dz) { for (const [a, b] of [[dx, dz], [dx, 0], [0, dz]]) { if (!a && !b) continue; const h = solA(p.x + a, p.z + b, p.y); if (h !== null) { p.x += a; p.z += b; p.y = h; return true; } } return false; }
-  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, 3, e.z); trace = [{ x: e.x, y: 3, z: e.z, d: 0 }]; };
+  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, 3, e.z); trace = [{ x: e.x, y: 3, z: e.z, d: 0 }]; o.orienter(angle(e.cap - Math.PI)); for (const q of eux) { q.fige = true; q.file = false; q.s = 0; } }; // les collègues restent en place jusqu'à ce que le joueur s'éloigne
   function marcher(e, x, z, v, dt) { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), but = Math.min(v, d * 3.5); e.v = amorti(e.v ?? 0, but, 8, dt); const l = Math.min(d, e.v * dt); if (d > 1e-4) { e.x += dx / d * l; e.z += dz / d * l; } if (d > .12) e.cap += angle(Math.atan2(dx, dz) - e.cap) * (1 - Math.exp(-8 * dt)); return d - l; }
   const montrer = (e, dt, t) => { e.m.position.set(e.x, e.y + .03, e.z); e.m.rotation.y = e.cap; animer(e.m, e.v < .12 ? 0 : e.v, dt, t); };
 
@@ -136,7 +144,8 @@ export function creerMission(o) {
     let rang = 0;
     for (const q of eux) {
       if (q.joue) continue; rang++; const cote = rang === 1 ? 1 : -1;
-      if (trace.length) {
+      if (q.fige) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (Math.hypot(M.p.x - trace[0].x, M.p.z - trace[0].z) > 1.4) q.fige = false; }
+      else if (trace.length) {
         if (!q.file) { if (marcher(q, trace[0].x, trace[0].z, 2.4, dt) < .25) { q.file = true; q.s = trace[0].d; } }
         else {
           const fin = trace[trace.length - 1], reste = Math.hypot(M.p.x - fin.x, M.p.z - fin.z), but = Math.max(trace[0].d, fin.d + reste - rang * FILE), ecart = but - q.s; q.s = Math.max(q.s, trace[0].d); const w = Math.max(0, Math.min(2.6, ecart * 3)); q.s += w * dt;
@@ -158,13 +167,15 @@ export function creerMission(o) {
     }
     if (M.phase === 'depot' || M.phase === 'sortie') for (const e of eux) { if (e.vers.length) { if (marcher(e, ...e.vers[0], 1.4, dt) < .2) e.vers.shift(); } else e.v = amorti(e.v, 0, 8, dt); montrer(e, dt, t); }
     if (M.phase === 'porte') eux.forEach((e, i) => {
-      if (e.vers.length) { if (marcher(e, ...e.vers[0], 1.8, dt) < .06) e.vers.shift(); } else { e.v = amorti(e.v, 0, 8, dt); e.cap += angle((i ? Math.atan2(RX(2.9) - e.x, PORTE.z - e.z) : Math.PI / 2) - e.cap) * (1 - Math.exp(-7 * dt)); }
+      if (entre && (e.attente -= dt) > 0) e.v = amorti(e.v, 0, 8, dt);
+      else if (e.vers.length) { if (marcher(e, ...e.vers[0], entre ? 1.35 : 1.8, dt) < (e.vers.length > 1 ? .2 : .06)) e.vers.shift(); } else { e.v = amorti(e.v, 0, 8, dt); e.cap += angle((entre ? i === 1 ? Math.PI / 2 : Math.atan2(RX(hote.x) - e.x, hote.z - e.z) : i ? Math.atan2(RX(2.9) - e.x, PORTE.z - e.z) : Math.PI / 2) - e.cap) * (1 - Math.exp(-7 * dt)); }
       { const h = solA(e.x, e.z, e.y); e.y = amorti(e.y, h ?? 3, 12, dt); } montrer(e, dt, t);
       if (!i && toque > 0) { const u = e.m.userData.os, k = Math.min(1, (1.5 - toque) * 5, toque * 4); u.brasD.rotation.x = -1.35 * k; u.brasD.rotation.z = -.05; u.coudeD.rotation.x = -.75 * k - Math.max(0, Math.sin((1.5 - toque) * 17)) * .28 * k; }
     });
     toque = Math.max(0, toque - dt); if (M.phase === 'libre') libre(dt, t);
     ouverture = amorti(ouverture, ouvre, 4, dt); if (!ouvre && ouverture < .03) { ouverture = 0; mari.visible = false; } rue.porte.rotation.y = ouverture * 1.45;
-    if (mari.visible) { animer(mari, 0, dt, t); const u = mari.userData.os; u.tete.rotation.y = M.phase === 'porte' ? Math.sin(t * 1.1) * .08 : 0; u.brasG.rotation.z = .1; u.brasD.rotation.z = -.1; }
+    if (hote) { if (hote.vers.length) { if (marcher(hote, ...hote.vers[0], 1, dt) < .06) hote.vers.shift(); } else { hote.v = amorti(hote.v, 0, 8, dt); const c = eux[0]; if (c) hote.cap += angle(Math.atan2(c.x - RX(hote.x), c.z - hote.z) - hote.cap) * (1 - Math.exp(-4 * dt)); } mari.position.set(hote.x, 3.02, hote.z); mari.rotation.y = hote.cap; }
+    if (mari.visible) { animer(mari, hote && hote.v > .12 ? hote.v : 0, dt, t); const u = mari.userData.os; u.tete.rotation.y = M.phase === 'porte' ? Math.sin(t * 1.1) * .08 : 0; u.brasG.rotation.z = .1; u.brasD.rotation.z = -.1; }
     if (M.phase === 'libre' && !M.fini) rue.surligner(.55 + .45 * Math.sin(t * 4));
     for (const a of [...attentes]) if (a[0]()) { const i = attentes.indexOf(a); if (i >= 0) attentes.splice(i, 1); a[1](); }
   };
@@ -183,7 +194,7 @@ export function creerMission(o) {
     for (const q of eux) q.m.visible = true; const P = patrouille;
     if (plan && un && e?.assis) { capVue = Math.abs(angle(P.cap - capVue)) > 1 ? P.cap : angle(capVue + angle(P.cap - capVue) * (1 - Math.exp(-6 * dt))); e.m.visible = false; const s = Math.sin(P.cap), c = Math.cos(P.cap), l = e.siege.x, z = e.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, capVue + Math.PI + r.lacet, 0, 'YXZ'); return; }
     if (plan && un && e) { // scène vue par les yeux du joueur
-      const base = M.phase === 'porte' ? Math.atan2(e.x - RX(2.9), e.z - PORTE.z) : e.cap - Math.PI; capVue = Math.abs(angle(base - capVue)) > 1.6 ? base : angle(capVue + angle(base - capVue) * (1 - Math.exp(-6 * dt)));
+      const base = M.phase === 'porte' && !entre ? Math.atan2(e.x - RX(2.9), e.z - PORTE.z) : e.cap - Math.PI; capVue = Math.abs(angle(base - capVue)) > 1.6 ? base : angle(capVue + angle(base - capVue) * (1 - Math.exp(-6 * dt)));
       camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, capVue + r.lacet, 0, 'YXZ'); e.m.visible = false; return;
     }
     if (plan === 'brigade') return vise(BRIGADE.x - 8, 2.3, BRIGADE.z + (etroit ? 14.6 : 12.4), P.x - 1, 1.5, P.z - 1.5);
@@ -192,6 +203,7 @@ export function creerMission(o) {
     if (plan === 'rue') return vise(RX(-6.5), 2.4, etroit ? 15 : 13.4, P.x - 1, 1.6, P.z - 2);
     if (plan === 'sortie') return vise(RX(etroit ? -6.2 : -5), 2.1, 2.2, RX(1.9), 1.15, 6);
     if (plan === 'palier') return vise(RX(-1.75), 5.35, PORTE.z - (etroit ? .4 : .9), RX(1.7), 4.15, PORTE.z);
+    if (plan === 'appart') return vise(RX(5.2), etroit ? 5.3 : 5.05, -1.62, RX(etroit ? 3.3 : 3.45), etroit ? 3.9 : 4.05, etroit ? -2.5 : -3.5);
     if (plan === 'face') return vise(RX(etroit ? .15 : .42), 4.78, PORTE.z + .72, RX(3), etroit ? 4.2 : 4.32, PORTE.z - .02);
     const s = Math.sin(r.lacet), c = Math.cos(r.lacet);
     if (un) { camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, r.lacet, 0, 'YXZ'); e.m.visible = false; }
@@ -204,6 +216,6 @@ export function creerMission(o) {
     for (const q of eux) if (!q.joue) { V.set(q.x, q.y + 1.4, q.z).sub(camera.position); const loin = Math.hypot(V.x, V.z), av = -V.x * s - V.z * c, l = Math.abs(V.x * c - V.z * s), moi = Math.hypot(e.x - camera.position.x, e.z - camera.position.z); if (Math.abs(q.y - e.y) < 2 && (loin < .75 || !un && av > 0 && av < moi - .2 && l < .55)) q.m.visible = false; } // un collègue ne bouche jamais la vue
   };
   /** Tout est rangé : le quartier retrouve ses gendarmes. */
-  M.ranger = () => { essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } eux = []; prise = null; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
+  M.ranger = () => { essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } eux = []; prise = null; hote = null; entre = false; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
   return M;
 }
