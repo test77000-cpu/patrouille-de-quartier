@@ -2,9 +2,11 @@
 
 Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
 
-À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, ou directement l'intervention pour violences intrafamiliales (VIF). Le bouton TPV / FPV (touche V) change de vue à tout moment.
+À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, l'intervention pour violences intrafamiliales (VIF) ou le cambriolage. Le bouton TPV / FPV (touche V) change de vue à tout moment.
 
-Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). L'homme refuse de les laisser entrer et demande quelle loi autorise les gendarmes à entrer ; le chef cite le flagrant délit (article 53 du code de procédure pénale), puis la patrouille entre dans l'appartement. Le chef trouve une femme blessée dans la chambre, puis donne à l'appui l'ordre d'interpeller l'homme (E) ; en appui, c'est le joueur qui l'interpelle. La réponse du chef est la constante `LOI` de `js/mission.js`.
+Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). Personne ne se tient face à la porte : celui qui toque est sur le côté droit. L'homme refuse de les laisser entrer et demande ce qui les y autorise. Le chef choisit entre trois réponses : flagrant délit (la bonne, article 53 du code de procédure pénale), décision du chef de patrouille, assentiment express de l'occupant. La patrouille entre ensuite dans l'appartement. Le chef trouve une femme blessée dans la chambre, puis donne à l'appui l'ordre d'interpeller l'homme (E) ; en appui, c'est le joueur qui l'interpelle. L'appui descend ensuite l'homme menotté jusqu'à la voiture et l'y fait monter ; le joueur prend le volant et le conduit à la brigade. Dans `js/mission.js`, la réponse du chef est la constante `LOI` et les explications des mauvaises réponses sont dans `REFUS`.
+
+Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Les questions et les réponses sont dans `TEMOINS`, dans `js/cambriolage.js`.
 
 ## Lancer le jeu
 
@@ -42,6 +44,8 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Armement (PA SIG PRO 2022, Taser, aucune arme) | F, puis 1 à 3 |
 | Tirer au Taser | T ou clic |
 | Face au couteau : sortir le Taser, interpeller, faire monter dans la voiture (en appui) ; en donner l'ordre à l'appui (chef) ; automatique en couverture | E |
+| Monter dans la voiture pour la conduire, en descendre (à côté de la voiture) | C |
+| Conduire : avancer, freiner ou reculer, tourner | Z, S, Q et D |
 | Sauter | Espace |
 | Parler, passer une réplique, rendre le document | E |
 | Répondre | 1 à 4 ou clic |
@@ -51,7 +55,7 @@ Dans les deux derniers rôles, le joueur ouvre la marche et les deux autres gend
 | Menu de la partie : reprendre, recommencer, changer de personnage ou de rôle, réglages | P ou Échap |
 | Passer le tutoriel | Entrée |
 
-Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder (ou l'inverse, dans les réglages).
+Sur téléphone : pouce gauche pour marcher, pouce droit pour regarder (ou l'inverse, dans les réglages). En voiture, le pouce qui fait marcher sert à conduire.
 
 Les réglages (vue, son, vitesse de la caméra, taille des textes, côté du pouce) sont conservés d'une partie à l'autre. Une fois tous les contrôles faits, un bilan récapitule les contrôles et les erreurs.
 
@@ -61,6 +65,11 @@ Les réglages (vue, son, vitesse de la caméra, taille des textes, côté du pou
 - `js/blender.js` : chargement des modèles et pilotage des squelettes
 - `js/monde.js` : le quartier, les obstacles, les portes et les habitants
 - `js/jeu.js` : déplacements, collègues, caméra et contrôle d'identité
+- `js/lieux.js` : la brigade, la rue de la Paix, l'immeuble et le lotissement
+- `js/mission.js` : les interventions (VIF, cambriolage), leurs dialogues et leurs caméras
+- `js/cambriolage.js` : les témoins, la caméra de rue et le bilan du cambriolage
+- `js/vehicule.js` : la voiture de gendarmerie et ses trajets
+- `js/volant.js` : la conduite par le joueur
 - `modeles/` : personnages, décor (`.glb`) et textures exportés de Blender
 - `blender/` : scripts qui fabriquent ces modèles
 - `lib/` : Three.js 0.170.0 (licence MIT)
@@ -77,7 +86,7 @@ python blender/meshy_1_texture.py modele.glb chef   # ou collegue_d, collegue_g 
 python blender/meshy_2_squelette.py chef
 python blender/meshy_voiture_1.py voiture.glb        # voiture de gendarmerie, créée avec Meshy (même Release)
 python blender/meshy_voiture_2.py
-python blender/personnages.py immeuble   # ou place, conducteur, passager
+python blender/personnages.py immeuble   # ou place, conducteur, passager, victime, voisin
 python blender/decor.py
 python blender/armes.py
 python blender/marche.py 07_12.bvh > js/marche.js   # cycle de marche, capture de mouvement CMU (mocap.cs.cmu.edu)

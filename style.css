@@ -159,3 +159,4 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement],[d
 }
 @media(max-height:480px){#menu #choix-perso{width:min(100%,300px)}}
 @media(max-height:480px){#menu:has(#etape-1[hidden]) :is(h1,#version){display:none}#menu h2{font-size:21px}}
+body[data-etat=volant] :is(#aide,#saut,#armement,#armes,#reperes){display:none}#conduire{background:var(--nuit)}#conduire:hover{background:#26407f}@media(hover:none){#conduire kbd{display:none}}

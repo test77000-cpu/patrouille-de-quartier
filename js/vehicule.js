@@ -25,6 +25,9 @@ export function creerVehicule(scene) {
   /** Trajet imposé, avec le gyrophare ou non. arriver() place tout de suite la voiture au bout. */
   v.conduire = (points, max, gyrophare = false) => { rouler(points, max); v.calme = !gyrophare; v.vitesse = max * .8; v.avancer(0, 0, []); };
   v.arriver = () => { s = route.L - 1.3; v.vitesse = 0; v.avancer(0, 0, []); };
+  /** Place la voiture, avec ses obstacles. */
+  v.poser = (x, z, cap) => { v.x = x; v.z = z; v.cap = cap; m.position.set(x, 0, z); m.rotation.y = cap; ronds.forEach((o, i) => { o.x = x + Math.sin(cap) * (i - 1) * 1.35; o.z = z + Math.cos(cap) * (i - 1) * 1.35; }); };
+  v.ronds = ronds;
   /** gens : cercles { x, z, r } à ne pas approcher. */
   const passe = (x, z, l, gens) => {
     for (const o of obstacles) {
@@ -76,7 +79,7 @@ export function creerVehicule(scene) {
       m.position.set(v.x, 0, v.z); m.rotation.y = v.cap; ronds.forEach((o, i) => { o.x = v.x + Math.sin(v.cap) * (i - 1) * 1.35; o.z = v.z + Math.cos(v.cap) * (i - 1) * 1.35; });
     }
     const feu = v.etat !== 'garee' && !v.calme && Math.sin(t * 13) > 0; gyro.forEach(g => g.emissiveIntensity = feu ? 3 : .4); lueur.intensity = feu ? 5 : 0;
-    m.position.y = v.vitesse ? Math.sin(t * 23) * .006 : 0;
+    m.position.y = Math.abs(v.vitesse) > .3 ? Math.sin(t * 23) * .006 : 0;
   };
   /** Pied de la portière arrière, du côté de p. */
   const portiere = (c, p, d = 1.55) => { const cx = Math.cos(c.cap), sx = Math.sin(c.cap), cote = Math.sign((p.x - c.x) * cx - (p.z - c.z) * sx) || 1; return [c.x + cx * cote * d - sx * .75, c.z - sx * cote * d - cx * .75, cote]; };

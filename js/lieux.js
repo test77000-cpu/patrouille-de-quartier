@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import * as M from './modeles.js';
 import * as B from './blender.js';
 
-export const RUE = { x: 1000, z: 0 }, BRIGADE = { x: 1000, z: 900 };
+export const RUE = { x: 1000, z: 0 }, BRIGADE = { x: 1000, z: 900 }, LOTISSEMENT = { x: 1000, z: -900 };
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...o });
 const poser = (g, geo, m, x, y, z, ombre = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = ombre; o.receiveShadow = true; g.add(o); return o; };
 const pave = (g, m, x0, x1, y0, y1, z0, z1, ombre) => poser(g, new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, ombre);
 const enseigne = (g, texte, fond, encre, l, h, x, y, z) => { const o = poser(g, new THREE.PlaneGeometry(l, h), std('#ffffff', { roughness: .6, map: M.texteTexture(texte, fond, encre, 512, Math.round(512 * h / l)) }), x, y, z, false); return o; };
 const sol = (nom, l, p, t, c) => B.pret ? B.sol(nom, l / t, p / t, .7) : std(c);
 
+/** Voitures garées le long du trottoir d'en face. */
+const GAREES = [[-9, '#d3453c'], [-22, '#e9e9ec'], [10, '#51616f'], [27, '#e8b93a']];
+/** Où la voiture de patrouille peut rouler dans ces rues (repère du lieu). */
+export const CHAUSSEE = { bornes: { x0: -118, x1: 118, z0: 1.4, z1: 15.1 }, obstacles: GAREES.map(([x]) => ({ x0: x - 2.15, x1: x + 2.15, z0: 12.35, z1: 14.25 })) };
 /** Une rue bordée d'immeubles, le long de x ; le bâtiment principal est devant z = 0, tourné vers +z. */
 function creerVoirie(g, graine) {
   const plat = (m, x, z, l, p, y) => { const o = pave(g, m, x - l / 2, x + l / 2, y - .1, y, z - p / 2, z + p / 2, false); return o; };
@@ -22,7 +26,7 @@ function creerVoirie(g, graine) {
   const place = (o, x, z, a = 0) => { o.position.set(x, 0, z); o.rotation.y = a; g.add(o); };
   for (const [x, z, e] of [[-11, 17.2, .8], [12, 17.2, .9], [30, 17.2, .8], [-32, 17.2, .9]]) place(M.creerArbre(e), x, z, x);
   for (const x of [-10, 17, 40]) place(M.creerLampadaire(), x, 15.4, Math.PI);
-  [[-9, '#d3453c'], [-22, '#e9e9ec'], [10, '#51616f'], [27, '#e8b93a']].forEach(([x, c]) => place(M.creerVoiture(c), x, 13.3, Math.PI / 2));
+  GAREES.forEach(([x, c]) => place(M.creerVoiture(c), x, 13.3, Math.PI / 2));
 }
 
 /** Volets, encadrement et vitre posés sur une façade. */
@@ -53,7 +57,7 @@ export const COTES = { etage: 3, bas: -2, haut: -6.5, porte: { x: 2.25, z: -3.4,
 export const pente = z => Math.min(1, Math.max(0, (COTES.bas - z) / (COTES.bas - COTES.haut))) * COTES.etage;
 /** Zones où l'on marche (déjà réduites de la largeur d'un corps) ; y : hauteur du sol, ou fonction de z. */
 export const ZONES = [
-  { x0: -24, x1: 24, z0: .4, z1: 13, y: 0 }, { x0: -.42, x1: .42, z0: -.7, z1: .8, y: 0 }, // trottoir et rue, porte d'entrée
+  { x0: -115, x1: 115, z0: .4, z1: 12.1, y: 0 }, { x0: -.42, x1: .42, z0: -.7, z1: .8, y: 0 }, // trottoir et rue, porte d'entrée
   { x0: -1.85, x1: 1.85, z0: -1.85, z1: -.55, y: 0 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.55, y: 0 }, // hall
   { x0: -1.8, x1: -1.02, z0: -6.95, z1: -1.7, y: pente }, // escalier
   { x0: -1.85, x1: 1.85, z0: -9, z1: -6.85, y: 3 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.6, y: 3 }, // palier et couloir du premier étage
@@ -113,11 +117,64 @@ export function creerRue(scene) {
   const vif = std('#ffd23e', { emissive: '#ffb400', emissiveIntensity: .9 }), battant = std('#8a5a38', { roughness: .55, emissive: '#ffb400', emissiveIntensity: 0 }), porte = new THREE.Group(); porte.position.set(2.32, 3, z0); g.add(porte);
   pave(porte, battant, -.03, .03, .01, 2.09, 0, P.l); for (const [b, h] of [[.3, .75], [1.2, 1.85]]) pave(porte, battant, -.045, .045, b, h, .17, .83); for (const s of [-1, 1]) poser(porte, new THREE.SphereGeometry(.038, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), s * .08, 1.02, .9, false);
   const cadre = []; for (const [a, b, c, d] of [[z0 - .1, z0, 3, 5.2], [z1, z1 + .1, 3, 5.2], [z0 - .1, z1 + .1, 5.1, 5.2]]) cadre.push(pave(g, vif, 2.2, 2.26, c, d, a, b, false));
-  const anneau = poser(g, new THREE.RingGeometry(.42, .56, 40), new THREE.MeshBasicMaterial({ color: '#ffd23e', side: THREE.DoubleSide }), 1.45, 3.02, P.z, false); anneau.rotation.x = -Math.PI / 2;
+  const anneau = poser(g, new THREE.RingGeometry(.42, .56, 40), new THREE.MeshBasicMaterial({ color: '#ffd23e', side: THREE.DoubleSide }), 1.5, 3.02, P.z + .95, false); anneau.rotation.x = -Math.PI / 2;
   const sobre = bandeau;
   /** Surbrillance : k de 0 (éteinte) à 1. */
   const surligner = k => { battant.emissiveIntensity = .28 * k; vif.emissiveIntensity = .4 + 1.1 * k; anneau.visible = k > 0; for (const c of cadre) c.material = k > 0 ? vif : sobre; };
   /** Même surbrillance pour l'entrée de la chambre. */
   const chambre = k => { if (k > 0) vif.emissiveIntensity = .4 + 1.1 * k; for (const c of seuil) c.material = k > 0 ? vif : bandeau; };
   return { g, blocs, porte, surligner, chambre, porteChambre };
+}
+
+/* ---------- Le lotissement : la maison cambriolée, celle du voisin et la caméra d'en face ---------- */
+const FACE = -2; // z des façades
+/** Zones de marche, obstacles de la voiture et personnes, dans le repère du lieu. */
+export const ZONES_LOT = [{ x0: -115, x1: 115, z0: 4.4, z1: 17.2, y: 0 }, { x0: -19, x1: 19, z0: -1.1, z1: 4.6, y: 0 }];
+export const CAMERA = { x: -2.5, z: 16.2 }, VICTIME = { x: -4.7, z: .9, cap: .15 }, VOISIN = { x: 6.5, z: -1.15, cap: 0 };
+export const CHAUSSEE_LOT = { bornes: { x0: -118, x1: 118, z0: 4.5, z1: 17.4 }, obstacles: [{ ...CAMERA, r: .2 }, ...[-18, 16, 38].map(x => ({ x, z: 16.6, r: .25 }))] };
+const PLEINES = [[-22, '#efe3cf', '#9a4a34', '#6d8a5b'], [22, '#dfe5e0', '#5a5f6b', '#7a4b3a'], [-38, '#f0d9b8', '#8f4c33', '#48708c'], [38, '#f2ece0', '#9a4a34', '#8a5a78'], [-54, '#dfe5e0', '#5a5f6b', '#3f6f63'], [54, '#efe3cf', '#8f4c33', '#48708c']];
+
+export function creerLotissement(scene) {
+  const g = new THREE.Group(), blocs = []; g.position.set(LOTISSEMENT.x, 0, LOTISSEMENT.z); g.visible = false; scene.add(g);
+  const plat = (m, x0, x1, z0, z1, y) => pave(g, m, x0, x1, y - .1, y, z0, z1, false), bois = std('#6f4a30', { roughness: .6 }), blanc = std('#f4f1ea'), metal = std('#39434f', { roughness: .4, metalness: .6 });
+  { const h = poser(g, new THREE.PlaneGeometry(300, 260), sol('herbe', 300, 260, 3.2, '#7fb562'), 0, -.06, 0, false); h.rotation.x = -Math.PI / 2; }
+  plat(sol('bitume', 260, 8, 3, '#565b66'), -130, 130, 6.5, 14.5, 0); for (const [a, b] of [[4.4, 6.4], [14.6, 17.4]]) plat(sol('dalle', 260, b - a, 2.6, '#cfcac0'), -130, 130, a, b, .02); for (const z of [6.45, 14.55]) plat(std('#b9b4a9'), -130, 130, z - .1, z + .1, .05);
+  for (let x = -120; x < 120; x += 6) plat(std('#ffffff'), x - 1.3, x + 1.3, 10.42, 10.58, .012);
+  /** Toit à deux pans, faîtage le long de la rue. */
+  const toit = (c, x, l, p, h, zc) => { const s = new THREE.Shape(), d = p / 2 + .45; s.moveTo(-d, 0).lineTo(d, 0).lineTo(0, d * .62).closePath(); const t = poser(g, new THREE.ExtrudeGeometry(s, { depth: l + .7, bevelEnabled: false }), std(c), x - l / 2 - .35, h, zc); t.rotation.y = Math.PI / 2; pave(g, blanc, x - l / 2 - .3, x + l / 2 + .3, h - .14, h + .04, zc + d - .12, zc + d + .02); };
+  const porte = (x, c, z = FACE) => { pave(g, blanc, x - .62, x + .62, 0, 2.3, z, z + .07); pave(g, std(c), x - .5, x + .5, .04, 2.16, z + .03, z + .1); pave(g, std('#2b3c4e', { roughness: .15 }), x - .28, x + .28, 1.45, 1.95, z + .08, z + .115, false); poser(g, new THREE.SphereGeometry(.04, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), x + .38, 1.05, z + .14, false); };
+  const seuilDe = x => { plat(std('#bdb6a8'), x - 1, x + 1, FACE, FACE + 1.1, .06); plat(sol('dalle', 1.6, 5.4, 1.4, '#cfcac0'), x - .8, x + .8, FACE + 1, 4.4, .03); };
+  // Les autres maisons de la rue, des deux côtés
+  for (const [x, mur, tuile, volet] of PLEINES) { pave(g, std(mur), x - 5, x + 5, 0, 2.95, FACE - 7.5, FACE); toit(tuile, x, 10, 7.5, 2.95, FACE - 3.75); porte(x, volet); seuilDe(x); for (const d of [-3, 3]) fenetre(g, x + d, 1.55, FACE, std(volet)); }
+  for (const [i, x] of [-46, -29, -12, 6, 23, 40].entries()) { const [, mur, tuile, volet] = PLEINES[(i + 2) % 6], b = new THREE.Group(), q = g; pave(b, std(mur), -5, 5, 0, 2.95, -7.5, 0); const s = new THREE.Shape(); s.moveTo(-4.2, 0).lineTo(4.2, 0).lineTo(0, 2.6).closePath(); const t = poser(b, new THREE.ExtrudeGeometry(s, { depth: 10.7, bevelEnabled: false }), std(tuile), -5.35, 2.95, -3.75); t.rotation.y = Math.PI / 2; pave(b, std(volet), -.5, .5, .04, 2.16, 0, .08); for (const d of [-3, 3]) fenetre(b, d, 1.55, 0, std(volet)); b.position.set(x, 0, 22); b.rotation.y = Math.PI; q.add(b); }
+  // Maison du voisin
+  const V = 6.5; pave(g, std('#dfe5e0'), V - 5, V + 5, 0, 2.95, FACE - 7.5, FACE); blocs.push([V - 5, V + 5, 0, 5, FACE - 7.5, FACE]); pave(g, std('#b9c2bd'), V - 5.05, V + 5.05, 0, .45, FACE - 7.55, FACE + .04); toit('#5a5f6b', V, 10, 7.5, 2.95, FACE - 3.75); pave(g, std('#b8765c'), V + 2.5, V + 3.2, 4.6, 6.3, FACE - 5, FACE - 4.3);
+  pave(g, blanc, V - .62, V + .62, 0, 2.3, FACE, FACE + .07); pave(g, std('#2a2520'), V - .5, V + .5, .04, 2.16, FACE + .05, FACE + .08, false); { const b = pave(g, std('#3f6f63'), V - .5, V - .44, .04, 2.16, FACE + .06, FACE + .98); b.name = 'porte ouverte'; } seuilDe(V); for (const d of [-3, 3]) fenetre(g, V + d, 1.55, FACE, std('#3f6f63')); enseigne(g, '10', '#16327e', '#ffffff', .34, .26, V + .95, 1.9, FACE + .05);
+  // Maison cambriolée : la façade est ouverte par la porte forcée et la fenêtre cassée
+  const X = -6.5, mur = std('#efe3cf'), dedans = std('#d6c3a2', { emissive: '#d6c3a2', emissiveIntensity: .22 }), paroi = (x0, x1, y0, y1) => pave(g, mur, x0, x1, y0, y1, FACE - .25, FACE); blocs.push([X - 5, X + 5, 0, 5, FACE - 7.5, FACE]);
+  paroi(X - 5, X - 3.6, 0, 2.95); paroi(X - 3.6, X - 2.4, 0, .88); paroi(X - 3.6, X - 2.4, 2.22, 2.95); paroi(X - 2.4, X - .55, 0, 2.95); paroi(X - .55, X + .55, 2.2, 2.95); paroi(X + .55, X + 5, 0, 2.95); pave(g, mur, X - 5, X - 4.75, 0, 2.95, FACE - 7.5, FACE); pave(g, mur, X + 4.75, X + 5, 0, 2.95, FACE - 7.5, FACE); pave(g, mur, X - 5, X + 5, 0, 2.95, FACE - 7.5, FACE - 7.25);
+  toit('#9a4a34', X, 10, 7.5, 2.95, FACE - 3.75); pave(g, std('#b8765c'), X - 3, X - 2.3, 4.6, 6.3, FACE - 5, FACE - 4.3); fenetre(g, X + 3, 1.55, FACE, std('#48708c')); enseigne(g, '8', '#16327e', '#ffffff', .28, .26, X + .95, 1.9, FACE + .02); seuilDe(X);
+  // Pièce visible par la porte : tout a été fouillé
+  pave(g, dedans, X - 4.75, X + 2.5, 0, 2.8, FACE - 4.6, FACE - 4.5, false); pave(g, dedans, X + 2.4, X + 2.5, 0, 2.8, FACE - 4.5, FACE - .25, false); pave(g, dedans, X - 4.75, X - 4.7, 0, 2.8, FACE - 4.5, FACE - .25, false); pave(g, std('#a87b50', { roughness: .5 }), X - 4.75, X + 2.5, 0, .05, FACE - 4.5, FACE, false); pave(g, blanc, X - 4.75, X + 2.5, 2.75, 2.8, FACE - 4.5, FACE - .25, false);
+  pave(g, bois, X - 1, X + .6, .05, 1.1, FACE - 4.45, FACE - 3.95); for (const [y, s] of [[.25, .36], [.55, .12], [.85, .42]]) pave(g, std('#8a603e'), X - .92, X + .52, y - .11, y + .11, FACE - 3.95, FACE - 3.95 + s); // commode aux tiroirs ouverts
+  { const c = new THREE.Group(); pave(c, bois, -.22, .22, .42, .47, -.22, .22); pave(c, bois, -.22, .22, .47, .95, -.22, -.17); for (const a of [-.19, .19]) for (const b of [-.19, .19]) pave(c, bois, a - .025, a + .025, 0, .42, b - .025, b + .025); c.position.set(X + .9, .27, FACE - 2.3); c.rotation.set(0, .7, Math.PI / 2); g.add(c); } // chaise renversée
+  [[-.3, -1.4, '#f4f4f0', .2], [.25, -2, '#dfe6ef', 1.1], [-.15, -2.7, '#f4f4f0', 2], [.4, -1.1, '#f2ead2', .6], [-.45, -3.2, '#b8504a', 1.5], [-2.6, -1.6, '#5a7fa0', .4], [-3.2, -2.2, '#f4f4f0', 1.9]].forEach(([x, z, c, a]) => { const o = pave(g, std(c), -.14, .14, .055, .07, -.1, .1, false); o.position.x = X + x; o.position.z = FACE + z; o.rotation.y = a; }); // papiers et vêtements par terre
+  poser(g, new THREE.CylinderGeometry(.16, .2, .05, 20), std('#fff6d8', { emissive: '#fff1c4', emissiveIntensity: 1.5 }), X, 2.72, FACE - 2.4, false);
+  // Porte forcée, entrouverte, et bois éclaté près de la serrure
+  { const b = new THREE.Group(); pave(b, std('#48708c'), 0, 1, .04, 2.16, -.03, .03); poser(b, new THREE.SphereGeometry(.04, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), .88, 1.05, .07, false); pave(b, std('#d9b98a'), .9, 1.005, .92, 1.25, -.034, .034, false); b.position.set(X - .5, 0, FACE - .1); b.rotation.y = .95; g.add(b); for (const s of [-1, 1]) pave(g, blanc, X + s * .58 - .05, X + s * .58 + .05, 0, 2.25, FACE - .05, FACE + .07); pave(g, blanc, X - .63, X + .63, 2.16, 2.27, FACE - .05, FACE + .07);
+    [[.98, .1], [1.1, -.12], [1.22, .2]].forEach(([y, a]) => { const e = pave(g, std('#d9b98a'), -.035, .035, -.09, .09, 0, .03, false); e.position.set(X + .54, y, FACE + .075); e.rotation.z = a; }); }
+  // Fenêtre cassée : éclats restés dans le cadre et au sol
+  { const verre = std('#a9c6d6', { roughness: .08, metalness: .3, transparent: true, opacity: .55, side: THREE.DoubleSide }), eclat = (p, x, y, z, rx = 0, rz = 0) => { const s = new THREE.Shape(p.map(q => new THREE.Vector2(...q))), o = poser(g, new THREE.ShapeGeometry(s), verre, x, y, z, false); o.rotation.set(rx, 0, rz); };
+    const a = X - 3.6, b = .88; for (const [u, v, w, h] of [[a - .06, a, b - .06, 2.28], [X - 2.4, X - 2.34, b - .06, 2.28], [a, X - 2.4, 2.22, 2.28], [a - .12, X - 2.28, b - .1, b]]) pave(g, blanc, u, v, w, h, FACE - .08, FACE + .07); pave(g, blanc, X - 3.03, X - 2.97, b, 2.22, FACE - .04, FACE + .03, false);
+    eclat([[0, 0], [.57, 0], [.42, .28], [.3, .1], [.12, .5], [0, .34]], a, b, FACE - .02); eclat([[0, 0], [0, -.5], [.2, -.16], [.38, -.34], [.57, 0]], a, 2.22, FACE - .02); eclat([[0, 0], [.57, 0], [.57, 1.34], [.3, 1.34], [.42, .8], [.2, .55], [.34, .25], [.1, .3]], X - 2.97, b, FACE - .02);
+    for (const [x, z, r] of [[-3.3, .25, .3], [-2.9, .45, 1.4], [-2.6, .2, 2.3], [-3.5, .6, 4]]) eclat([[0, 0], [.16, .03], [.06, .14]], X + x, .035, FACE + z, -Math.PI / 2, r); for (const s of [-1, 1]) pave(g, std('#48708c'), X - 3 + s * .98 - .26, X - 3 + s * .98 + .26, .84, 2.28, FACE, FACE + .06); }
+  // Haie entre les deux jardins, arbres, boîtes aux lettres, voiture du voisin et lampadaires
+  const haie = std('#4f8a46', { roughness: 1 }); pave(g, haie, -1.6, 1.6, 0, 1.5, FACE - 7, FACE - 1.2); for (const s of [-1, 1]) pave(g, haie, s * 14.5 - 2.4, s * 14.5 + 2.4, 0, 1.5, FACE - 7, FACE - 1.2);
+  const place = (o, x, z, a = 0) => { o.position.set(x, 0, z); o.rotation.y = a; g.add(o); }; for (const [x, z, e] of [[0, -12, 1.2], [-14.5, -12, 1], [15, -12, 1.1], [-30, -12, 1], [30, -12, 1.2], [-20, 20, .8], [15, 20, .9], [32, 20, .8]]) place(M.creerArbre(e), x, z, x);
+  for (const x of [-18, 16, 38]) place(M.creerLampadaire(), x, 16.6, Math.PI); for (const x of [X - 1.35, V - 1.5]) { pave(g, metal, x - .03, x + .03, 0, 1, FACE + .28, FACE + .34); pave(g, std('#2f5d8a'), x - .17, x + .17, .95, 1.25, FACE + .1, FACE + .42); } place(M.creerVoiture('#8a929c'), 14.6, -.2, 0);
+  // Poteau et caméra de vidéoprotection, tournée vers la maison cambriolée
+  const C = CAMERA; poser(g, new THREE.CylinderGeometry(.07, .1, 5, 16), std('#8d959e', { roughness: .45, metalness: .6 }), C.x, 2.5, C.z); pave(g, metal, C.x - .14, C.x + .14, 4.5, 4.9, C.z - .14, C.z + .1); enseigne(g, 'RUE SOUS VIDÉOPROTECTION', '#16327e', '#ffffff', 1, .24, C.x, 2.35, C.z - .11).rotation.y = Math.PI;
+  const tete = new THREE.Group(); tete.position.set(C.x, 4.72, C.z - .5); g.add(tete); pave(g, metal, C.x - .03, C.x + .03, 4.62, 4.7, C.z - .5, C.z); pave(tete, std('#eef1f4', { roughness: .4 }), -.11, .11, -.1, .1, -.22, .3); pave(tete, std('#eef1f4', { roughness: .4 }), -.14, .14, .1, .13, -.24, .42); { const l = poser(tete, new THREE.CylinderGeometry(.075, .075, .04, 24), std('#11161c', { roughness: .1, metalness: .5 }), 0, 0, .31, false); l.rotation.x = Math.PI / 2; } const led = std('#ff3b30', { emissive: '#ff3b30', emissiveIntensity: 2 }); poser(tete, new THREE.SphereGeometry(.018, 10, 8), led, .07, .06, .31, false);
+  tete.rotation.order = 'YXZ'; tete.rotation.set(.22, Math.atan2(X - C.x, FACE - C.z + .5), 0);
+  return { g, blocs, led };
 }
