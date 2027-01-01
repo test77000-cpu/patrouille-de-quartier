@@ -187,7 +187,7 @@ export function creerMission(o) {
   M.conduire = () => { if (!M.peutConduire()) return; o.dire(); trace = []; M.phase = 'volant'; plan = null; for (const e of eux) { e.file = false; e.s = 0; e.fige = null; } o.volant.monter(eux, prise ? prise.cote ?? 1 : 0, terrain()); o.sonPorte(); o.orienter(angle(patrouille.cap - Math.PI)); };
   M.quitterVolant = () => { const P = o.volant.descendre(); if (!P) return false; eux.forEach((e, i) => { enScene(e, P[i].x, 0, P[i].z, P[i].cap); e.siege = SIEGES[i]; }); o.sonPorte(); M.phase = 'libre'; vx = vz = vitesse = 0; recul = 1; reprendreFile(); return true; };
   M.surLeVolant = auVolant;
-  Object.assign(K, { garder, jusqua, dit, animer, libre: () => { o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); } }); const casse = creerCambriolage(K), CASSE = casse.histoire;
+  Object.assign(K, { sol: (x, z) => solA(x, z, 0), garder, jusqua, dit, animer, libre: () => { o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); } }); const casse = creerCambriolage(K), CASSE = casse.histoire;
   async function changerDeRue() { // au bout de la rue : la voiture arrive dans celle de la brigade
     M.phase = 'passage'; mot = 'Direction : la brigade.'; const v = Math.max(6, patrouille.vitesse); await rideau(true, () => { L = LBRIGADE; patrouille.poser(BRIGADE.x + 50, BRIGADE.z + 8.7, -Math.PI / 2); patrouille.vitesse = v; o.volant.terrain(terrain()); o.orienter(angle(patrouille.cap - Math.PI)); }); M.phase = 'volant';
   }
@@ -200,6 +200,7 @@ export function creerMission(o) {
   M.agir = () => { if (document.body.classList.contains('cine')) return false; if (ordre) { ordre.r(); return true; } if (M.peutToquer()) { M.toquer(); return true; } if (aLaPortiere() && !eux[1].joue) { installer(); return true; } if (M.phase === 'libre' && H.agir?.()) return true; if (M.peutConduire()) { M.conduire(); return true; } return false; };
   M.ligneBilan = () => H === CASSE ? casse.bilan() : bilan ? [{ lieu: '15 rue de la Paix', texte: bilan }] : [];
   M.etape = () => { // où aller maintenant
+    if (auVolant() && H.auVolant) return H.etape();
     if (M.fini) return null; if (transport && auVolant()) return L === LBRIGADE ? { x: BRIGADE.x + 1.6, z: BRIGADE.z + 7.7, nom: 'Brigade' } : { x: RX(patrouille.x > RX(30) ? 62 : -62), z: 9, nom: 'Vers la brigade' };
     if (M.phase !== 'libre') return null; if (H.etape) return H.etape(); const x = M.p.x - RUE.x, { y, z } = M.p;
     if (escorte || transport) { // le chemin inverse, jusqu'à la voiture
@@ -212,7 +213,7 @@ export function creerMission(o) {
     return z > -.6 ? { x: RX(0), z: -1, nom: 'Entrée du 15' } : { x: RX(-1.4), z: x > -.95 ? z < -1.9 ? -1.2 : -1.6 : -3, nom: 'Escalier' };
   };
   M.consigne = () => {
-    if (auVolant()) return !transport ? '' : L === LBRIGADE ? 'Arrête-toi devant la brigade.' : "Conduis l'homme à la brigade : suis la flèche jusqu'au bout de la rue.";
+    if (auVolant()) return !transport ? H.auVolant?.() ?? '' : L === LBRIGADE ? 'Arrête-toi devant la brigade.' : "Conduis l'homme à la brigade : suis la flèche jusqu'au bout de la rue.";
     if (mot && M.phase !== 'libre') return mot; if (M.phase !== 'libre') return ''; if (M.fini) return 'Intervention terminée.'; if (H.consigne) return H.consigne(); if (aVoir) return 'Va voir dans la chambre.';
     if (transport) return "Monte dans la voiture et prends le volant."; if (escorte) return aLaPortiere() ? eux[1].joue ? "L'appui fait monter l'homme dans la voiture." : eux[0].joue ? "Donne à l'appui l'ordre de faire monter l'homme." : "Fais monter l'homme dans la voiture." : escorte.joue ? "Descends l'homme menotté jusqu'à la voiture." : "L'appui descend l'homme menotté : suis-les jusqu'à la voiture."; if (M.peutToquer()) return 'Toque à la porte.';
     const { y, z } = M.p; return y > 2.6 ? 'Approche-toi de la porte en surbrillance.' : z > -.6 && y < .15 ? 'Entre au 15 rue de la Paix.' : "Monte au premier étage par l'escalier.";

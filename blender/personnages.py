@@ -16,7 +16,9 @@ def tex_habit(nom,haut,bas,sortie,S=1024):
     y_=np.mgrid[0:S,0:S][0]/S;d=np.asarray(Image.open(C+f'{nom}/{nom}_diffuse.png').convert('RGB').resize((S,S),Image.LANCZOS))/255.
     ao=np.asarray(Image.open(C+f'{nom}/{nom}_ao.png').convert('L').resize((S,S),Image.LANCZOS))/255.
     if sortie=='habit_gendarme':ao=np.where((y_>.41)&(y_<.54),1,np.maximum(ao,.45))   # plus de t-shirt par-dessus la taille : pas d'ombre gravée
-    L=d.mean(2);P=pantalon(nom,S);rs=np.random.RandomState(3)
+    L=d.mean(2);P=pantalon(nom,S)
+    if nom=='male_casualsuit05' and haut:x_=np.mgrid[0:S,0:S][1]/S;P=(x_<.6)&(y_>.55)&(L>.02)   # le jean occupe le bas à gauche, le reste est la veste
+    rs=np.random.RandomState(3)
     tr=(rs.rand(S,S)-.5)*.05+.02*np.sin(np.arange(S)*2.4)[None]+.02*np.sin(np.arange(S)*2.4)[:,None]
     a=(.45+.55*ao)[...,None]
     top=rgb(haut)*(1+tr[...,None])*a if haut else d*a
@@ -119,6 +121,16 @@ def decal(nom,t,centre,dirn,l,h,m,rig,os_,ecart=.0025):
             f=bm.faces.new((V[i,j],V[i+1,j],V[i+1,j+1],V[i,j+1]))
             for lo,(a,b) in zip(f.loops,((i,j),(i+1,j),(i+1,j+1),(i,j+1))):lo[u].uv=(a/N,b/M)
     bm.normal_update();o=objet(nom,bm,m);lier(o,rig,os_);return o
+def capuche(t,rig,m):
+    """capuche rabattue : un bourrelet de tissu autour du cou, épais dans le dos et fin devant"""
+    c=rig.matrix_world@rig.data.bones['neck_01'].head_local;N=36;K=12;A=[]
+    for i in range(N+1):
+        a=math.radians(-152+304*i/N);d=Vector((math.sin(a),math.cos(a),0));w=(.5+.5*math.cos(a))**1.4;p=Vector((c.x,c.y-.01,c.z+.012))
+        h=t.ray_cast(p+d*.4,-d,.4);r=min(.115,max(.06,(h[0]-p).length if h[0] else .08));e=.013+.042*w;v=.024+.066*w;b=min(1,i/3,(N-i)/3)**.5 if 0<i<N else .05
+        q=p+d*(r*.92+e*.6)+Vector((0,0,.014-.05*w));A.append([q+d*(math.cos(u)*e*b)+Vector((0,0,1))*(math.sin(u)*v*b*(1 if math.sin(u)>0 else 1.25)) for u in (2*math.pi*j/K for j in range(K))])
+    o=loft('capuche',A,m,True,True);lier(o,rig,'spine_03')
+    for f_ in o.data.polygons:f_.use_smooth=True
+    return o
 # ---- personnage ----
 def humain(nom,s):
     info=TargetService.get_default_macro_info_dict();info.update(s['macro']);h=HumanService.create_human(macro_detail_dict=info)
@@ -167,6 +179,7 @@ def humain(nom,s):
     c=s['coupe'];nn=D+f'hair/{c}/{c}_normal.png';hd=[l.split(None,1)[1].strip() for l in open(D+f'hair/{c}/{c}.mhmat') if l.startswith('diffuseTexture')][0]
     poser_mat(objs['hair'],mat(f'{c}_{s["poil"]}',redim(os.path.normpath(D+f'hair/{c}/'+hd),f'{c}_{s["poil"][1:]}',512,s['poil']),redim(nn,c+'_n',512) if os.path.exists(nn) else None,alpha=True,rug=.8 if s['tenue']=='gendarme' else .55))
     a=s['habit'];poser_mat(objs['habit'],mat('habit_'+s['tenue'],tex_habit(a,s['haut'],s['bas'],'habit_'+s['tenue']),redim(C+f'{a}/{a}_normal.png',a+'_n',1024),rug=.88,double=True))
+    if s.get('capuche'):capuche(arbre([objs['habit'],objs['corps']]),rig,mat('capuche_'+s['tenue'],couleur=s['capuche'],rug=.92,double=True))
     a=s['chaussures'];poser_mat(objs['chaussures'],mat(a,redim(C+f'{a}/{a}_diffuse.png',a,512),rug=.5))
     return rig,objs
 def tete(rig,n):return rig.matrix_world@rig.data.bones[n].head_local
@@ -193,6 +206,9 @@ SPECS={
  'epouse':dict(habit='female_casualsuit01',tenue='epouse',haut='#a98fb8',bas='#565a66',chaussures='shoes06',macro=M(0,.56,.45,.48,.49),peau='young_lightskinned_female_diffuse',yeux='brown',sourcils='eyebrow006',coupe='bob02',poil='#33231a'),
  'victime':dict(habit='female_elegantsuit01',tenue='victime',haut=None,bas=None,chaussures='shoes06',macro=M(0,.66,.45,.55,.48),peau='middleage_lightskinned_female_diffuse',yeux='green',sourcils='eyebrow006',coupe='bob01',poil='#8a5a34'),
  'voisin':dict(habit='male_casualsuit06',tenue='voisin',haut=None,bas=None,chaussures='shoes01',macro=M(1,.78,.45,.58,.5),peau='old_lightskinned_male_diffuse',yeux='blue',sourcils='eyebrow009',coupe='short04',poil='#a9a59d',traits=[('head/head-square',.3)]),
+ 'suspect':dict(habit='male_casualsuit05',tenue='suspect',haut='#2a2b30',bas=None,capuche='#15161a',chaussures='shoes05',macro=M(1,.53,.5,.4,.62),peau='young_lightskinned_male_diffuse3',yeux='brown',sourcils='eyebrow001',coupe='short02',poil='#3a2619',traits=[('head/head-rectangular',.3)]),
+ 'promeneur':dict(habit='male_casualsuit05',tenue='promeneur',haut='#2c2d31',bas='#a08c69',chaussures='shoes01',macro=M(1,.77,.5,.62,.47),peau='old_lightskinned_male_diffuse',yeux='blue',sourcils='eyebrow009',coupe='short04',poil='#b9b6ae',traits=[('head/head-round',.4)]),
+ 'jeune':dict(habit='male_casualsuit02',tenue='jeune',haut='#b3372f',bas=None,capuche='#8f241e',chaussures='shoes05',macro=M(1,.5,.5,.42,.58,af=.1,ca=.9),peau='young_lightskinned_male_diffuse',yeux='green',sourcils='eyebrow008',coupe='short01',poil='#3b281c',traits=[('head/head-oval',.4)]),
  'passager':dict(habit='male_casualsuit04',tenue='passager',haut='#dca92e',bas='#39424f',chaussures='shoes05',macro=M(1,.5,.55,.5,.5,af=.6,ca=.4),peau='young_darkskinned_male_diffuse',yeux='brown',sourcils='eyebrow012',coupe='afro01',poil='#1d1715'),
 }
 if __name__=='__main__':

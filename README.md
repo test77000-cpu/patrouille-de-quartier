@@ -6,7 +6,7 @@ Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joue
 
 Au début, un appel radio du CORG envoie la patrouille contrôler la place de la Cité Soleil. Une fois les contrôles terminés, elle dépose la personne interpellée à la brigade, puis reçoit un second appel du CORG : violences intrafamiliales au 15 rue de la Paix. Le joueur dirige l'équipe dans l'immeuble, monte au premier étage et toque à la porte en surbrillance (E). Personne ne se tient face à la porte : celui qui toque est sur le côté droit. L'homme refuse de les laisser entrer et demande ce qui les y autorise. Le chef choisit entre trois réponses : flagrant délit (la bonne, article 53 du code de procédure pénale), décision du chef de patrouille, assentiment express de l'occupant. La patrouille entre ensuite dans l'appartement. Le chef trouve une femme blessée dans la chambre, puis donne à l'appui l'ordre d'interpeller l'homme (E) ; en appui, c'est le joueur qui l'interpelle. L'appui descend ensuite l'homme menotté jusqu'à la voiture et l'y fait monter ; le joueur prend le volant et le conduit à la brigade. Dans `js/mission.js`, la réponse du chef est la constante `LOI` et les explications des mauvaises réponses sont dans `REFUS`.
 
-Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Les questions et les réponses sont dans `TEMOINS`, dans `js/cambriolage.js`.
+Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Une fois le signalement diffusé, la patrouille parcourt le lotissement, à pied ou en voiture. Elle y croise trois hommes, dont un seul correspond à la description. Pour le contrôler, le chef se place en face, l'appui derrière lui et la couverture de l'autre côté, tournée vers l'extérieur. L'homme refuse de montrer sa pièce d'identité : le chef choisit alors le motif du contrôle (la bonne réponse est le signalement, article 78-2 du code de procédure pénale). Dans `js/cambriolage.js`, les questions et les réponses sont dans `TEMOINS`, les passants dans `PASSANTS` et les motifs dans `MOTIFS`.
 
 ## Lancer le jeu
 
@@ -86,7 +86,7 @@ python blender/meshy_1_texture.py modele.glb chef   # ou collegue_d, collegue_g 
 python blender/meshy_2_squelette.py chef
 python blender/meshy_voiture_1.py voiture.glb        # voiture de gendarmerie, créée avec Meshy (même Release)
 python blender/meshy_voiture_2.py
-python blender/personnages.py immeuble   # ou place, conducteur, passager, victime, voisin
+python blender/personnages.py immeuble   # ou place, conducteur, passager, victime, voisin, suspect, promeneur, jeune
 python blender/decor.py
 python blender/armes.py
 python blender/marche.py 07_12.bvh > js/marche.js   # cycle de marche, capture de mouvement CMU (mocap.cs.cmu.edu)

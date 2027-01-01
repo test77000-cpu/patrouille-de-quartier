@@ -266,6 +266,7 @@ const mission = creerMission({
   replique: (...a) => replique(...a), dire: (...a) => dire(...a), get CORG() { return CORG; }, menottes: () => { for (const d of [0, .07, .14, .4, .47]) bruit(.03, 4200, .7, d); return creerEquipement('menottes'); }, pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
   places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }), etat: e => { etat = e; }, taire: () => { passer?.(); dire(); },
   prise: () => gens.find(h => h.statut === 'assis'), libererPrise: () => { for (const h of gens) if (h.statut === 'assis') { h.statut = 'parti'; h.m.visible = false; if (h.fers) h.fers.visible = false; } },
+  portrait: m => { const p = portrait(m); taille(); return p; }, petite: () => petites.identite, montrerCarte: (carte, photo) => suite(new Promise(r => { if (document.pointerLockElement) document.exitPointerLock(); dire(); carteRendue = r; afficherCarte('identite', carte, photo); })),
   sonToc: () => { for (const t of [0, .3, .6]) { bruit(.07, 190, 2.2, .3 + t); bruit(.03, 900, .5, .3 + t); } }, sonPorte: () => { bruit(.05, 1500, .5); bruit(.3, 320, .35, .08); },
   /** Commandes du joueur, et cap qui sert de repère. */
   entree: dt => {
@@ -362,7 +363,7 @@ function replique(qui, texte) {
 }
 /** Pose une question au joueur. options : [[valeur, texte affiché], …] ; clic ou touches 1, 2, 3. */
 function choisir(qui, question, options) {
-  if (seconde()) { const v = options.map(o => o[0]), bon = v.includes('non') ? 'non' : v.includes(false) ? false : v.includes('entrer') ? 'entrer' : v[0]; return replique(qui, question).then(() => bon); } // le chef répond lui-même, correctement
+  if (seconde()) { const v = options.map(o => o[0]), bon = v.includes('non') ? 'non' : v.includes(false) ? false : v.includes('entrer') ? 'entrer' : v.includes('signalement') ? 'signalement' : v[0]; return replique(qui, question).then(() => bon); } // le chef répond lui-même, correctement
   dire(qui, question);
   const verrou = !!document.pointerLockElement;
   return suite(new Promise(r => {
@@ -422,11 +423,15 @@ async function remettre(h, type) {
   vol = { t: 0, de: petite.position.clone() }; await pause(.5);
   if (seconde()) await pause(1.6); // le chef lit le document qu'il a en main
   petite.visible = false; vol = null; h.tend = false; dire(); if (seconde()) return terminer(h, 'Merci, tout est en ordre. Bonne journée !');
+  afficherCarte(type, h.carte, h.photo);
+}
+let carteRendue = null; // suite à donner quand le document est montré pendant une intervention
+function afficherCarte(type, carte, photo) {
   $('carte').className = type; $('c-titre').textContent = DOCS[type].titre;
-  $('c-champs').replaceChildren(...DOCS[type].champs(h.carte).map(([l, v, large]) => {
+  $('c-champs').replaceChildren(...DOCS[type].champs(carte).map(([l, v, large]) => {
     const d = document.createElement('div'), t = document.createElement('dt'), x = document.createElement('dd'); if (large) d.className = 'large'; t.textContent = l; x.textContent = v; d.append(t, x); return d;
   }));
-  codeBarres(h.carte.num); $('c-photo').src = h.photo; $('fond-carte').hidden = false; etat = 'carte';
+  codeBarres(carte.num); $('c-photo').src = photo; $('fond-carte').hidden = false; etat = 'carte';
 }
 
 /* ---------- Déroulé d'un contrôle ---------- */
@@ -476,7 +481,7 @@ async function controlerPassager(h) {
   }
   return demanderIdentite(h);
 }
-function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
+function rendreCarte() { if (etat !== 'carte') return; $('fond-carte').hidden = true; if (carteRendue) { const f = carteRendue; carteRendue = null; etat = 'mission'; f(); return; } return terminer(enCours, 'Merci, tout est en ordre. Bonne journée !'); }
 /** Fin du contrôle : retour derrière le chef, ou à ses yeux (incl : inclinaison du regard). */
 function quitterVueGenerale(incl) { if (premiere) { lacet = moi.cap; tangage = incl; vueAuto = null; } else vueAuto = { lacet, tangage: .1 }; }
 async function terminer(h, texte) {
@@ -1622,7 +1627,7 @@ const DEPART_PARTIE = [
 ];
 function nouvellePartie(jouer) {
   seTaire(); yeuxPour = null; trajet.ranger(); mission.ranger(); volant.ranger(); $('conduire').hidden = true; $('passer-trajet').hidden = true; raccord = null;
-  jeton++; const attente = marcheAuto; marcheAuto = null; attente?.fin?.(); fermerErreur = passer = repondre = null; // les dialogues en cours sont abandonnés
+  jeton++; const attente = marcheAuto; marcheAuto = null; attente?.fin?.(); carteRendue = fermerErreur = passer = repondre = null; // les dialogues en cours sont abandonnés
   if (plan) { clearTimeout(plan.retour); clearTimeout(plan.minuteur); }
   prendre(null); fermerArmes(); armesVerrou = false; for (const remettre of DEPART_PARTIE) remettre(); patrouille.remettre(); depart.remettre(); voiture.motif = null;
   etat = 'menu'; mire = recharge = 0; decharge = zoom = null; riposte.t = 0; riposte.h = null; petite.visible = false; vol = voulu = cible = enCours = controle = dispositif = plan = null; guetteur = cotePlayer = 1;

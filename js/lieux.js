@@ -129,7 +129,7 @@ export function creerRue(scene) {
 /* ---------- Le lotissement : la maison cambriolée, celle du voisin et la caméra d'en face ---------- */
 const FACE = -2; // z des façades
 /** Zones de marche, obstacles de la voiture et personnes, dans le repère du lieu. */
-export const ZONES_LOT = [{ x0: -115, x1: 115, z0: 4.4, z1: 17.2, y: 0 }, { x0: -19, x1: 19, z0: -1.1, z1: 4.6, y: 0 }];
+export const ZONES_LOT = [{ x0: -115, x1: 115, z0: 4.4, z1: 17.2, y: 0 }, { x0: -115, x1: 13.3, z0: -1.1, z1: 4.6, y: 0 }, { x0: 15.9, x1: 115, z0: -1.1, z1: 4.6, y: 0 }, { x0: 13.2, x1: 16, z0: 2.3, z1: 4.6, y: 0 }];
 export const CAMERA = { x: -2.5, z: 16.2 }, VICTIME = { x: -4.7, z: .9, cap: .15 }, VOISIN = { x: 6.5, z: -1.15, cap: 0 };
 export const CHAUSSEE_LOT = { bornes: { x0: -118, x1: 118, z0: 4.5, z1: 17.4 }, obstacles: [{ ...CAMERA, r: .2 }, ...[-18, 16, 38].map(x => ({ x, z: 16.6, r: .25 }))] };
 const PLEINES = [[-22, '#efe3cf', '#9a4a34', '#6d8a5b'], [22, '#dfe5e0', '#5a5f6b', '#7a4b3a'], [-38, '#f0d9b8', '#8f4c33', '#48708c'], [38, '#f2ece0', '#9a4a34', '#8a5a78'], [-54, '#dfe5e0', '#5a5f6b', '#3f6f63'], [54, '#efe3cf', '#8f4c33', '#48708c']];
