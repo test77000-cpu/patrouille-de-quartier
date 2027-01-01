@@ -73,6 +73,17 @@ export function creerMission(o) {
     if (remis) await dit('Vous', "L'individu est remis à la brigade."); appel();
   }
   const revenir = () => { const f = apres; apres = null; f(); };
+  /** L'utilisateur incarne un autre des trois gendarmes, là où il se trouve ; l'intervention continue. */
+  M.incarner = () => {
+    const avant = eux.find(e => e.joue), e = eux.find(q => q.m === o.moi()); if (!e || e === avant) return; for (const q of eux) { q.joue = q === e; q.m.visible = true; } vitesse = vx = vz = 0; recul = 1; capVue = e.cap - Math.PI;
+    if (o.volant.actif) { o.volant.incarner(e.m); return; } if (ordre) ordre.r(); // l'ordre attendu de l'ancien personnage est donné par l'ordinateur
+    if (escorte) { if (e === escorte) e.auto = null; else if (avant === escorte && !monte && M.phase === 'libre') guiderAppui(); }
+    if (M.phase !== 'libre') return;
+    if (aVoir) { aVoir = false; M.phase = 'porte'; plan = 'appart'; mot = 'Le chef vérifie les autres pièces.'; for (const q of eux) q.fige = null; eux[0].vers = [[RX(4.4), -4.9], [RX(4.4), -6], [RX(4.3), -6.6]]; eux[0].vise = BLESSEE; garder(o.pause(1.6)).then(decouvrir); return; }
+    const file = trace, s = e.s, suivait = e.file && file.length > 1, rangs = eux.map(q => [q, q.file, q.s]); reprendreFile(); baisse = 0; if (!suivait) return;
+    // Dans l'escalier : ceux de derrière gardent leur rang ; ceux de devant attendent qu'on les rejoigne
+    const fin = { x: e.x, y: e.y, z: e.z, d: s }; trace = [...file.filter(a => a.d < s - .05), fin]; for (const [q, f, r] of rangs) if (q !== e) { q.fige = null; if (f && r <= s) { q.file = true; q.s = r; } else if (!q.auto && !q.garde) q.devant = true; }
+  };
   /** La voiture est devant la brigade : on fait entrer la personne interpellée. */
   async function deposer() {
     await rideau(true, () => {
@@ -147,17 +158,17 @@ export function creerMission(o) {
   /** Attend que le joueur donne l'ordre, ou l'exécute (touche E ou bouton). */
   const attendre = (bouton, consigne) => { const avant = M.phase; o.dire(); o.etat('mission'); M.phase = 'ordre'; mot = consigne; return garder(new Promise(r => { ordre = { bouton, r }; })).then(() => { ordre = null; M.phase = avant; }); };
   async function decouvrir() {
-    const chef = eux[0], appui = eux[2], MOI = appui.joue ? 'Moi' : 'Gendarme en appui';
+    const chef = eux[0], appui = eux[2], MOI = () => appui.joue ? 'Moi' : 'Gendarme en appui';
     aVoir = false; rue.chambre(0); M.phase = 'porte'; mot = 'Une femme est blessée dans la chambre.'; plan = 'chambre'; vitesse = 0; o.orienter(0);
     if (chef.joue) { chef.vers = [[RX(4.3), -6.6]]; chef.vise = BLESSEE; } const d = t0; await jusqua(() => !chef.vers.length || t0 - d > 9);
     await dit('Femme', "Il m'a frappée… J'ai très mal au bras."); await dit('Vous', "Ne bougez pas, madame, on s'occupe de vous.");
     if (chef.joue) await attendre("Ordre à l'appui : interpeller l'homme", "Donne à l'appui l'ordre d'interpeller l'homme.");
     await dit('Vous', 'Appui, interpelle cet homme !'); plan = 'arrestation'; o.dire();
     if (appui.joue) await attendre("Interpeller l'homme", "Le chef te l'ordonne : interpelle l'homme."); mot = appui.joue ? "Tu interpelles l'homme." : "L'appui interpelle l'homme.";
-    await dit(MOI, 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire();
+    await dit(MOI(), 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire();
     { const X = RX(hote.x), a = Math.atan2(X - appui.x, hote.z - appui.z); hote.dos = a; appui.vers = [[X - Math.sin(a) * .6, hote.z - Math.cos(a) * .6]]; } const f = t0; await jusqua(() => !appui.vers.length || t0 - f > 4);
     geste = .001; await jusqua(() => geste >= 1); menottes = o.menottes(); scene.add(menottes); await garder(o.pause(.9));
-    await dit(MOI, "Menottes passées."); plan = 'chambre'; mot = 'Le chef demande les secours.'; o.sonRadio();
+    await dit(MOI(), "Menottes passées."); plan = 'chambre'; mot = 'Le chef demande les secours.'; o.sonRadio();
     await dit('Vous', "CORG de patrouille : une femme blessée et un homme interpellé au 15 rue de la Paix. Demandons les secours.");
     await dit(o.CORG, 'Reçu patrouille. Les secours sont en route.'); o.dire();
     await rideau(true, () => { femme.visible = false; plan = 'arrestation'; mot = 'Les secours sont arrivés.'; chef.vers = []; chef.vise = null; chef.x = RX(4.5); chef.z = -4.3; chef.y = 3; chef.cap = -.5; }); await garder(o.pause(.4));
@@ -166,10 +177,15 @@ export function creerMission(o) {
 
   /* ---------- 5. L'homme menotté descend jusqu'à la voiture, puis on le conduit à la brigade ---------- */
   const DESCENTE = [[3.3, PORTE.z], [1.35, PORTE.z], [.7, -6.6], [.5, -7.6], [-1.4, -7.6], [-1.42, -6.8], [ENTREE, -1.75], [ENTREE, .9], [1.7, 5]];
+  /** Chemin de l'appui dirigé par l'ordinateur, depuis l'endroit où il se trouve. */
+  function guiderAppui() {
+    const a = escorte; if (H === CASSE) { const q = { x: RX(hote.x), z: hote.z }; a.auto = [patrouille.portiere(q, 3.3).slice(0, 2), patrouille.portiere(q, 2.1).slice(0, 2)]; return; }
+    const x = a.x - RUE.x, loin = ([X, Z]) => Math.hypot(X - x, Z - a.z); let i = a.y < 2.9 ? a.z > .5 ? 8 : a.y < .2 && a.z > -1.75 ? 7 : 6 : 0; if (!i) for (let k = 1; k < 6; k++) if (loin(DESCENTE[k]) < loin(DESCENTE[i])) i = k;
+    a.auto = DESCENTE.slice(i).map(([X, Z]) => [RX(X), Z]); const [X, Z] = patrouille.portiere({ x: RX(2), z: 0 }, 2.1); a.auto.push([X, Z]);
+  }
   function escorter(y = 3) {
     const appui = eux[2]; escorte = appui; for (const e of eux) e.garde = e.vise = e.fige = null; hote.dos = null; hote.vers = []; hote.y = y;
-    if (!appui.joue && H === CASSE) { const q = { x: RX(hote.x), z: hote.z }; appui.auto = [patrouille.portiere(q, 3.3).slice(0, 2), patrouille.portiere(q, 2.1).slice(0, 2)]; }
-    else if (!appui.joue) { appui.auto = DESCENTE.map(([x, z]) => [RX(x), z]); { const [x, z] = patrouille.portiere({ x: RX(2), z: 0 }, 2.1); appui.auto.push([x, z]); } }
+    if (!appui.joue) guiderAppui();
     o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); for (const q of eux) if (q === escorte) q.fige = null;
   }
   /** Un homme déjà menotté dehors : l'appui le tient et le conduit à la voiture (x, z du monde). */
@@ -179,9 +195,9 @@ export function creerMission(o) {
   /** L'appui est-il arrivé à la portière avec l'homme ? */
   const aLaPortiere = () => { if (!escorte || M.phase !== 'libre' || escorte.y > .2) return false; const [x, z] = patrouille.portiere(escorte); return Math.hypot(x - escorte.x, z - escorte.z) < (escorte.joue ? 2.4 : 1.5) && (escorte.joue || !escorte.auto?.length); };
   async function installer() {
-    const appui = escorte, MOI = appui.joue ? 'Moi' : 'Gendarme en appui'; M.phase = 'poste'; plan = 'portiere'; vitesse = 0; mot = "L'homme monte dans la voiture."; o.dire(); o.orienter(0);
+    const appui = escorte, MOI = () => appui.joue ? 'Moi' : 'Gendarme en appui'; M.phase = 'poste'; plan = 'portiere'; vitesse = 0; mot = "L'homme monte dans la voiture."; o.dire(); o.orienter(0);
     const [x, z, cote] = patrouille.portiere(appui, 1.95); for (const e of eux) { e.vers = []; e.capBut = null; e.vise = { x: patrouille.x, z: patrouille.z }; } appui.vers = [[x, z]]; const d = t0; await jusqua(() => !appui.vers.length || t0 - d > 4);
-    await dit(MOI, 'Attention à la tête. Montez.'); o.dire(); o.sonPorte(); hote.pied = { x: RX(hote.x), z: hote.z, cap: hote.cap }; hote.cote = cote; monte = .001; await jusqua(() => monte >= 1);
+    await dit(MOI(), 'Attention à la tête. Montez.'); o.dire(); o.sonPorte(); hote.pied = { x: RX(hote.x), z: hote.z, cap: hote.cap }; hote.cote = cote; monte = .001; await jusqua(() => monte >= 1);
     escorte = hote = null; geste = 0; if (menottes) menottes.visible = false; prise = { m: captif, vers: null, cote }; patrouille.m.add(captif); captif.userData.assis = true; captif.userData.couche = 0; captif.rotation.set(0, 0, 0); captif.position.set(cote * .42, .6 - (captif.userData.hanche ?? .9), -.8); o.sonPorte();
     transport = true; for (const e of eux) { e.vise = null; e.auto = null; } await garder(o.pause(.5)); o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile();
     await dit('Vous', "Il est installé. On le ramène à la brigade : en voiture."); o.dire();
@@ -239,7 +255,7 @@ export function creerMission(o) {
     for (const q of L.zones) if ((!q.appart || entre) && X >= q.x0 && X <= q.x1 && z >= q.z0 && z <= q.z1) { const h = hauteur(q, z); if (Math.abs(h - y) < marge && (r === null || Math.abs(h - y) < Math.abs(r - y))) r = h; } return r;
   }
   function pas(p, dx, dz) { for (const [a, b] of [[dx, dz], [dx, 0], [0, dz]]) { if (!a && !b) continue; const h = solA(p.x + a, p.z + b, p.y); if (h !== null) { p.x += a; p.z += b; p.y = h; return true; } } return false; }
-  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, e.y, e.z); trace = [{ x: e.x, y: e.y, z: e.z, d: 0 }]; o.orienter(angle(e.cap - Math.PI), baisse); baisse = 0; for (const q of eux) { q.fige = { x: e.x, z: e.z }; q.file = false; q.s = 0; } }; // les collègues restent en place jusqu'à ce que le joueur s'éloigne
+  const reprendreFile = () => { for (const q of eux) q.devant = false; const e = eux.find(q => q.joue); M.p.set(e.x, e.y, e.z); trace = [{ x: e.x, y: e.y, z: e.z, d: 0 }]; o.orienter(angle(e.cap - Math.PI), baisse); baisse = 0; for (const q of eux) { q.fige = { x: e.x, z: e.z }; q.file = false; q.s = 0; } }; // les collègues restent en place jusqu'à ce que le joueur s'éloigne
   function marcher(e, x, z, v, dt) { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), but = Math.min(v, d * 3.5); e.v = amorti(e.v ?? 0, but, 8, dt); const l = Math.min(d, e.v * dt); if (d > 1e-4) { e.x += dx / d * l; e.z += dz / d * l; } if (d > .12) e.cap += angle(Math.atan2(dx, dz) - e.cap) * (1 - Math.exp(-8 * dt)); return d - l; }
   const montrer = (e, dt, t) => { e.m.position.set(e.x, e.y + .03, e.z); e.m.rotation.y = e.cap; animer(e.m, e.v < .12 ? 0 : e.v, dt, t); };
 
@@ -257,6 +273,7 @@ export function creerMission(o) {
         const loin = Math.hypot(M.p.x - q.x, M.p.z - q.z) + Math.abs(M.p.y - q.y) * 2 > 9 && M.p.y > q.y - .5 && !(M.p.y < .2); if (q.auto.length && !loin) { if (marcher(q, ...q.auto[0], 1.9, dt) < (q.auto.length > 1 ? .22 : .08)) q.auto.shift(); } else { q.v = amorti(q.v ?? 0, 0, 8, dt); if (!q.auto.length) q.cap += angle(Math.atan2(patrouille.x - q.x, patrouille.z - q.z) - q.cap) * (1 - Math.exp(-6 * dt)); } q.y = amorti(q.y, solA(q.x, q.z, q.y) ?? q.y, 12, dt); montrer(q, dt, t); continue; }
       rang++; const cote = rang === 1 ? 1 : -1;
       if (q.garde) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (q.vise) q.cap += angle(Math.atan2(RX(q.vise.x) - q.x, q.vise.z - q.z) - q.cap) * (1 - Math.exp(-6 * dt)); }
+      else if (q.devant) { q.v = amorti(q.v ?? 0, 0, 8, dt); const d = Math.hypot(M.p.x - q.x, M.p.z - q.z); if (!trace.length || Math.abs(M.p.y - q.y) < .7 && d < 1 || d > 4.5) { q.devant = false; if (trace.length) { q.file = true; q.s = trace[trace.length - 1].d; } } }
       else if (q.fige) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (Math.hypot(M.p.x - q.fige.x, M.p.z - q.fige.z) > 1.4) q.fige = null; }
       else if (trace.length) {
         if (!q.file) { if (marcher(q, trace[0].x, trace[0].z, 2.4, dt) < .25) { q.file = true; q.s = trace[0].d; } }

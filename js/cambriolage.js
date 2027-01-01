@@ -124,11 +124,11 @@ export function creerCambriolage(K) {
   }
   /** Le chef donne l'ordre, l'appui passe derrière l'homme et le menotte. */
   async function interpeller(q) {
-    const [chef, , appui] = K.gens(), MOI = appui.joue ? 'Moi' : 'Gendarme en appui';
+    const [chef, , appui] = K.gens(), MOI = () => appui.joue ? 'Moi' : 'Gendarme en appui';
     if (chef.joue) await K.attendre("Ordre à l'appui : interpeller l'homme", "Donne à l'appui l'ordre d'interpeller l'homme."); K.mot("Le chef ordonne l'interpellation."); await K.dit('Vous', 'Appui, interpelle cet homme !'); o.dire();
     if (appui.joue) await K.attendre("Interpeller l'homme", "Le chef te l'ordonne : interpelle l'homme."); K.mot(appui.joue ? "Tu interpelles l'homme." : "L'appui interpelle l'homme.");
-    await K.dit(MOI, 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire(); appui.vers = [[axe.x - Math.sin(axe.c) * .6, axe.z - Math.cos(axe.c) * .6]]; { const d = K.temps(); await K.jusqua(() => !appui.vers.length || K.temps() - d > 4); }
-    mains = .001; await K.jusqua(() => mains >= 1); fers = o.menottes(); K.scene.add(fers); await K.garder(o.pause(.9)); await K.dit(MOI, 'Menottes passées.'); o.dire();
+    await K.dit(MOI(), 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire(); appui.vers = [[axe.x - Math.sin(axe.c) * .6, axe.z - Math.cos(axe.c) * .6]]; { const d = K.temps(); await K.jusqua(() => !appui.vers.length || K.temps() - d > 4); }
+    mains = .001; await K.jusqua(() => mains >= 1); fers = o.menottes(); K.scene.add(fers); await K.garder(o.pause(.9)); await K.dit(MOI(), 'Menottes passées.'); o.dire();
   }
   /** Ils se promènent, et s'arrêtent quand un gendarme ou la voiture approche. */
   function promener(dt, t) {

@@ -99,6 +99,7 @@ body:is([data-etat=dialogue],[data-etat=interpellation],[data-etat=placement],[d
 .ecran{position:fixed;inset:0;z-index:7;background:#0a1433e0;display:flex;padding:14px;overflow:auto}
 .ecran section{margin:auto;width:min(460px,100%);background:var(--nuit);border-radius:14px;padding:22px 24px;display:grid;gap:10px}
 .ecran h2{font:800 36px/1.05 var(--t)}.ecran h3{margin:6px 0 0;font:700 19px/1.2 var(--t);color:var(--ciel)}
+.equipe{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.equipe .portrait{display:block;padding:0;overflow:hidden;background:#26407f;border:3px solid #0000}.equipe .portrait:hover{background:#3557a8}.equipe .portrait[aria-pressed=true]{border-color:#f2c418}.equipe .portrait img{aspect-ratio:1;object-position:50% 12%}.equipe .portrait span{font-size:16px}.equipe b{display:block;font-weight:600;font-size:14px;color:var(--ciel)}
 .second{background:#26407f}.second:hover{background:#3557a8}
 .rang{display:flex;gap:8px}.rang button{flex:1;min-height:44px;padding:8px;font-size:18px;background:#26407f}.rang button:hover{background:#3557a8}.rang button[aria-pressed=true]{background:#fff;color:var(--nuit)}
 .glissiere{display:flex;align-items:center;gap:12px}.glissiere input{flex:1;height:44px;accent-color:#f2c418}

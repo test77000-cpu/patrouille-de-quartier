@@ -17,6 +17,11 @@ export function creerVolant({ patrouille, scene, camera, animer, premiere, regar
     eux.forEach((e, i) => { const u = e.m.userData; e.siege = S[i]; patrouille.m.add(e.m); u.assis = true; u.couche = 0; e.m.visible = true; e.m.position.set(S[i].x, u.hanche ? .67 - u.hanche : -.3, S[i].z); e.m.rotation.set(0, 0, 0); });
     Object.assign(patrouille, { etat: 'volant', calme: true, vitesse: 0 });
   };
+  /** On incarne un autre gendarme en roulant : il prend le volant, celui qui conduisait prend son siège. */
+  V.incarner = m => {
+    const a = eux.find(e => e.siege.volant), b = eux.find(e => e.m === m); for (const e of eux) { e.joue = e === b; e.m.visible = true; } [a.siege, b.siege] = [b.siege, a.siege];
+    for (const e of [a, b]) { e.m.position.x = e.siege.x; e.m.position.z = e.siege.z; }
+  };
   V.terrain = t => { lieu = t; };
   const enfonce = (x, z, cap) => { let p = 0; for (const k of [-1, 0, 1]) p += lieu.gene(x + Math.sin(cap) * k * 1.35, z + Math.cos(cap) * k * 1.35, .95); return p; };
   /** x : volant (droite positive), y : négatif pour avancer, positif pour freiner puis reculer. */
