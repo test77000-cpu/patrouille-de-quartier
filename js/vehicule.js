@@ -110,18 +110,16 @@ export function creerVehicule(scene) {
     Départ : marche arrière, demi-tour du côté libre, puis la route vers l'est. */
 export function creerDepart(voiture, VOITURE) {
   const { m, o } = voiture, v = { x: VOITURE.x, z: VOITURE.z, cap: VOITURE.angle, vitesse: 0, etat: 'garee' }, ronds = [-1, 0, 1].map(() => ({ x: 1e4, z: 1e4, r: .95, h: 1.6 })), ESSIEU = 1.3, PAS = .1;
-  let poses = null, d = 0, arret = 0, bloquee = 0, loin = null, allure = 0; const ENTREE = 31.5, LOIN = 10, ICI = 7; obstacles.push(...ronds);
+  let poses = null, d = 0, arret = 0, bloquee = 0, patience = 0; const ENTREE = 31.5, DELAI = 1, VITE = 8; obstacles.push(...ronds);
   const suivre = () => { m.position.x = v.x; m.position.z = v.z; m.rotation.y = v.cap; ronds.forEach((q, j) => { q.x = v.x + Math.sin(v.cap) * (j - 1) * 1.35; q.z = v.z + Math.cos(v.cap) * (j - 1) * 1.35; }); };
-  const attendre = () => { Object.assign(v, { x: VOITURE.x, z: ENTREE, cap: VOITURE.angle, vitesse: 0, etat: 'attend', bloquee: 0, gene: false }); loin = null; allure = 0; o.x0 = o.x1 = o.z0 = o.z1 = 1e4; m.visible = true; suivre(); };
+  const attendre = () => { Object.assign(v, { x: VOITURE.x, z: ENTREE, cap: VOITURE.angle, vitesse: 0, etat: 'attend', bloquee: 0, gene: false }); patience = 0; o.x0 = o.x1 = o.z0 = o.z1 = 1e4; m.visible = true; suivre(); };
   /** La patrouille arrive d'un coup près du contrôle : la voiture est déjà en train d'arriver. */
-  v.presque = () => { if (v.etat !== 'attend' && v.etat !== 'vient') return; v.etat = 'vient'; v.z = Math.min(v.z, VOITURE.z + 17); v.vitesse = Math.max(v.vitesse, 5); loin = null; suivre(); };
-  /** Arrivée. but : { x, z } où se rend la patrouille, ou null si elle va ailleurs ; p : l'utilisateur ; gens : les autres, que la voiture laisse passer.
-      Elle règle son allure pour se garer quand la patrouille est presque là : vite si l'on avance vite, lentement si l'on est loin. */
-  v.venir = (dt, but, p, gens) => {
-    const D = but ? Math.hypot(but.x - p.x, but.z - p.z) : null; if (D !== null && loin !== null) allure += (Math.max(-3, Math.min(10, (loin - D) / dt)) - allure) * (1 - Math.exp(-4 * dt)); else allure = 0; loin = D;
-    if (v.etat === 'attend') { if (D === null || allure < .4) return; v.etat = 'vient'; }
-    const R = v.z - VOITURE.z, pres = D !== null && D < 16, va = pres || allure > .3, devant = q => Math.abs(q.x - v.x) < 1.75 && v.z - q.z > 0 && v.z - q.z < 4.6 + v.vitesse * v.vitesse / 10;
-    let max = D === null ? 0 : Math.max(pres ? 2.2 : .8, Math.min(9, R / Math.max(.5, (D - ICI) / Math.max(.3, allure)))); max = Math.min(max, Math.sqrt(4.4 * Math.max(0, va ? R : R - LOIN)) + (va ? .12 : 0)); // sans la patrouille, elle s'arrête avant la fin
+  v.presque = () => { if (v.etat !== 'attend' && v.etat !== 'vient') return; v.etat = 'vient'; v.z = Math.min(v.z, VOITURE.z + 17); v.vitesse = Math.max(v.vitesse, 5); suivre(); };
+  /** Arrivée, à allure normale, dès que c'est son tour : elle est garée avant que la patrouille n'aille la contrôler.
+      va : c'est le prochain contrôle ; p : l'utilisateur ; gens : les autres, que la voiture laisse passer. */
+  v.venir = (dt, va, p, gens) => {
+    if (v.etat === 'attend') { patience = va ? patience + dt : 0; if (patience < DELAI) return; v.etat = 'vient'; v.vitesse = 2; }
+    const R = v.z - VOITURE.z, devant = q => Math.abs(q.x - v.x) < 1.75 && v.z - q.z > 0 && v.z - q.z < 4.6 + v.vitesse * v.vitesse / 10; let max = Math.min(VITE, Math.sqrt(5 * Math.max(0, R)) + .12);
     v.gene = devant(p); const stop = v.gene || gens.some(devant); v.bloquee = stop ? v.bloquee + dt : 0; if (stop) max = v.gene || v.bloquee < 3 ? 0 : .7;
     v.vitesse += Math.max(-7 * dt, Math.min(3 * dt, max - v.vitesse)); v.z = Math.max(VOITURE.z, v.z - v.vitesse * dt); m.userData.rouler?.(v.vitesse * dt, 0); suivre();
     if (v.z - VOITURE.z < .02) { v.z = VOITURE.z; v.vitesse = 0; v.bloquee = 0; v.etat = 'garee'; Object.assign(o, boite); suivre(); for (const c of ronds) c.x = c.z = 1e4; }

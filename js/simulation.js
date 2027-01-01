@@ -68,6 +68,18 @@ const marques = [1, -1].map(cote => {
   m.rotation.x = -Math.PI / 2; m.position.set(p.x, .075, p.z); m.userData.siege = cote; scene.add(m); return m;
 });
 
+/** Cadre peint au sol, là où la voiture à contrôler va se garer. */
+const cadreArrivee = (() => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d'); g.strokeStyle = g.fillStyle = '#ffd21f'; g.lineWidth = 26; g.setLineDash([92, 44]); g.strokeRect(20, 20, 984, 472);
+  g.font = '800 104px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POINT DE', 512, 200); g.fillText('CONTRÔLE', 512, 318);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.9), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); m.position.set(VOITURE.x, .08, VOITURE.z); m.visible = false; scene.add(m);
+  const d = document.createElement('canvas'); d.width = 4; d.height = 64; const h = d.getContext('2d'), l = h.createLinearGradient(0, 0, 0, 64); l.addColorStop(0, 'rgba(255,210,31,0)'); l.addColorStop(1, 'rgba(255,210,31,.85)'); h.fillStyle = l; h.fillRect(0, 0, 4, 64); // halo le long du cadre, pour le voir de loin
+  const halo = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(d), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  for (const [x, y, w, a] of [[0, 1.4, 5.7, 0], [0, -1.4, 5.7, 0], [2.85, 0, 2.8, 1], [-2.85, 0, 2.8, 1]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, 1.1), halo); p.rotation.set(Math.PI / 2, a * Math.PI / 2, 0); p.position.set(x, y, .55); m.add(p); }
+  return m; // lisible depuis la place
+})();
+
 /* ---------- Personnages ---------- */
 const joueur = { m: creerGendarme({ chef: true, modele: 'chef' }), p: new THREE.Vector3(0, 0, -2 + FACE + MARCHE * 6) /* la première personne est à 6 secondes de marche */, vy: 0, vitesse: 0, cap: 0 }; // cap : direction du corps, indépendante de la caméra
 const collegues = [ // cote : +1 = droite du joueur, -1 = gauche
@@ -1324,10 +1336,11 @@ function vivre(dt, t) {
   { const sol = etat === 'jeu' && role !== 'couverture' && auSol(), v = sol || etat === 'jeu' && aEmbarquer(); $('interpeller').hidden = !v; if (v) { cible = null; $('interpeller').lastElementChild.textContent = (role === 'chef' ? 'Ordre à l\'appui : ' : '') + (sol ? role === 'chef' ? 'interpeller' : 'Interpeller' : role === 'chef' ? 'faire monter en voiture' : 'Faire monter dans la voiture'); } }
   patrouille.avancer(dt, t, [...(mission.actif ? [] : [joueur.p, ...collegues.map(g => g.avant)]), ...gens.filter(h => !h.siege && h.statut !== 'assis' && h.statut !== 'parti')]);
   { const etait = depart.etat, autres = [...gens.filter(h => !h.siege && h.statut !== 'parti'), { x: patrouille.x, z: patrouille.z }];
-    if (etait === 'attend' || etait === 'vient') { if (etat === 'jeu' || etat === 'volant') { const h = prochain(), q = h?.siege ? placeJoueur(h.siege) : null; depart.venir(dt, q, moi.p, [...equipe().filter(p => p !== moi.p), ...autres]); } }
+    if (etait === 'attend' || etait === 'vient') { if (!mission.actif && etat !== 'trajet' && etat !== 'menu') { depart.venir(dt, (etat === 'jeu' || etat === 'volant') && !!prochain()?.siege, moi.p, [...equipe().filter(p => p !== moi.p), ...autres]); } }
     else depart.avancer(dt, [joueur.p, ...collegues.map(g => g.avant), ...autres]); if (etait !== 'garee') for (const h of membres('voiture')) { h.x = depart.x + Math.cos(depart.cap) * h.siege * .4; h.z = depart.z - Math.sin(depart.cap) * h.siege * .4; } }
   const conf = !cible && peutConfirmer(), brigade = !cible && !conf && peutEmmener(); if (brigade) $('action').lastElementChild.textContent = 'Emmener la personne à la brigade'; $('action').hidden = !conf && !brigade && (!cible || cible.menace && (arme === 'taser' || role === 'couverture' || riposte.h === cible)); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
   if (cible) $('action').lastElementChild.textContent = cible.menace ? role === 'chef' ? 'Ordre à l\'appui : Taser' : 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
+  cadreArrivee.visible = enPartie() && !mission.actif && ['attend', 'vient'].includes(depart.etat) && !!prochain()?.siege;
   for (const m of marques) m.visible = enPartie() && !seconde() && depart.etat === 'garee' && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
   { const b = conduite.conseil, v = etat === 'menu' ? moi.p : attendu() ? b : null; anneau.visible = !!v; if (v) { anneau.position.set(v.x, .08, v.z); anneau.rotation.y = etat === 'menu' ? Math.PI : b.cap; anneau.scale.setScalar(etat === 'menu' ? 1 : 1 + Math.sin(t * 4) * .06); anneau.children[1].visible = etat !== 'menu'; } }
   // Moteur allumé : vibration et fumée, sans bruit
@@ -1446,8 +1459,8 @@ function enVueDevant(cap) {
 const versPersonne = h => Math.atan2(moi.p.x - h.x, moi.p.z - h.z);
 /** De combien tourner le regard pour garder dans l'image la voiture qui arrive au contrôle ; null s'il n'y a rien à suivre. */
 function tournerVersVoiture(cap) {
-  if (depart.etat !== 'vient' || !prochain()?.siege || Math.hypot(moi.p.x - VOITURE.x, moi.p.z - VOITURE.z) > 27) return null;
-  const e = angle(versPersonne(depart) - cap), bord = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .55; return Math.abs(e) > 2.2 ? 0 : Math.sign(e) * Math.min(1.3, Math.max(0, Math.abs(e) - bord));
+  if (depart.etat !== 'vient' || !prochain()?.siege) return null;
+  const e = angle(versPersonne(depart) - cap), bord = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * .55; return Math.abs(e) > 2.7 ? 0 : Math.sign(e) * Math.min(1.6, Math.max(0, Math.abs(e) - bord));
 }
 let approche = null, biais = 0, pasImage = 1 / 60; // biais : écart entre la caméra et la direction de la marche
 /** Cap de caméra le plus proche de cap qui montre la personne sans qu'un gendarme la cache. */
@@ -1469,6 +1482,9 @@ function cadrer(dt, t) {
   if (etat === 'trajet') { mainsVue.visible = false; if (camera.view?.enabled) camera.clearViewOffset(); const c = champBase(); if (camera.fov !== c) { camera.fov = c; camera.updateProjectionMatrix(); } trajet.cadrer(dt); return; }
   if (mission.actif) { mainsVue.visible = false; mission.cadrer(dt); return; }
   if (etat === 'volant') { mainsVue.visible = false; volant.cadrer(); return; }
+  if (etat === 'jeu' && !vueAuto && moi.vitesse < .3 && depart.etat === 'vient' && prochain()?.siege && performance.now() - regardLibre > 1200) { // à l'arrêt, on regarde la voiture arriver
+    const e = angle(versPersonne(depart) - lacet), d = (e - Math.max(-.2, Math.min(.2, e))) * (1 - Math.exp(-2.6 * dt)); lacet = refCap = angle(lacet + d); derriere = null; tangage += ((premiere ? 0 : .1) - tangage) * (1 - Math.exp(-3 * dt));
+  }
   placerCamera(dt, t); grosPlan(dt);
   if (raccord) { const r = raccord, k = Math.min(1, (r.t += dt) / 1.1), s = k * k * (3 - 2 * k); if (k >= 1 || premiere || etat !== 'jeu') raccord = null; else { camera.position.lerpVectors(r.p, camera.position, s); r.b ??= camera.quaternion.clone(); r.b.copy(camera.quaternion); camera.quaternion.slerpQuaternions(r.q, r.b, s); } }
 }
@@ -1527,7 +1543,7 @@ function flecher() {
   if (mission.actif) return flecherMission();
   const h = prochain(), tenu = collegues.some(g => g.tient) && patrouille.etat !== 'garee', P = moi.p; let but = h, nom = h?.lieu;
   if (tenu) { const [x, z] = patrouille.portiere(P); but = { x, z }; nom = 'Voiture de gendarmerie'; } else if (attendu()) { but = conduite.conseil; nom = 'Ton poste'; } else if (h?.siege) { const p = placeJoueur(h.siege); but = { x: p.x, z: p.z }; }
-  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || (tenu ? role !== 'appui' || !!aEmbarquer() : (seconde() ? !!conduite.poste || d < (but === conduite.conseil ? .6 : 5) : cible === h) || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
+  const d = but && Math.hypot(but.x - P.x, but.z - P.z); $('fleche').hidden = !but || etat !== 'jeu' || !tenu && !!h && pasEncoreLa(h) /* rien à suivre tant qu'elle roule */ || (tenu ? role !== 'appui' || !!aEmbarquer() : (seconde() ? !!conduite.poste || d < (but === conduite.conseil ? .6 : 5) : cible === h) || gens.some(g => (g.menace && !g.statut || g.statut === 'sol' || g.statut === 'leve') && Math.hypot(g.x - P.x, g.z - P.z) < 9)); /* rien ne distrait d'une menace en cours */ if ($('fleche').hidden) return;
   tourFleche += angle(lacet - Math.atan2(P.x - but.x, P.z - but.z) - tourFleche); // 0 = tout droit, positif = à droite
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
@@ -1539,7 +1555,7 @@ function afficher() {
   guider(); flecher(); const suivant = prochain(); for (const h of gens) { const non = !peutAller(h); if (h.bouton.disabled !== non) h.bouton.disabled = non; }
   for (const h of gens) {
     V.set(h.x, h.siege ? 2.2 : 2.35, h.z).project(camera); const r = h.repere;
-    r.hidden = h !== suivant || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
+    r.hidden = h !== suivant || pasEncoreLa(h) || V.z > 1 || Math.abs(V.x) > 1 || etat !== 'jeu' || h === cible || !!cible && !!h.siege && !!cible.siege ;
     if (!r.hidden) { r.firstChild.textContent = Math.round(Math.hypot(h.x - moi.p.x, h.z - moi.p.z)) + ' m'; r.style.transform = `translate(${(V.x + 1) / 2 * innerWidth}px,${(1 - V.y) / 2 * innerHeight}px) translate(-50%,-100%)`; }
   }
   { const r = repereVoiture; r.hidden = etat !== 'jeu' || !collegues.some(g => g.tient) || !!aEmbarquer(); if (!r.hidden) { V.set(patrouille.x, 2.2, patrouille.z).project(camera); r.hidden = V.z > 1 || Math.abs(V.x) > 1; }
@@ -1550,7 +1566,7 @@ function afficher() {
   for (const o of obstacles) if (o.mur) { x.fillStyle = '#0f1d45'; x.fillRect(X(o.x0), Z(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
   const point = (a, b, r, c) => { x.beginPath(); x.arc(X(a), Z(b), r, 0, 7); x.fillStyle = c; x.fill(); x.lineWidth = 3; x.strokeStyle = '#fff'; x.stroke(); };
   { x.save(); x.translate(X(depart.x), Z(depart.z)); x.rotate(-depart.cap); x.fillStyle = '#4a8f6a'; x.fillRect(-.95 * k, -2.4 * k, 1.9 * k, 4.8 * k); x.restore(); }
-  for (const h of [...gens].sort((a, b) => (a === suivant) - (b === suivant))) if (!emmene(h) || h.statut === 'part') point(h.x, h.z, h === suivant ? 13 : 8, h.fait ? '#5b9fce' : h === suivant ? '#e3323f' : '#f0a3a8');
+  for (const h of [...gens].sort((a, b) => (a === suivant) - (b === suivant))) if ((!emmene(h) || h.statut === 'part') && !pasEncoreLa(h)) point(h.x, h.z, h === suivant ? 13 : 8, h.fait ? '#5b9fce' : h === suivant ? '#e3323f' : '#f0a3a8');
   { const P = patrouille; x.save(); x.translate(X(P.x), Z(P.z)); x.rotate(-P.cap); x.fillStyle = '#1c3c86'; x.fillRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.lineWidth = 2; x.strokeStyle = '#fff'; x.strokeRect(-1.1 * k, -2.3 * k, 2.2 * k, 4.6 * k); x.restore(); }
   for (const p of equipe()) if (p !== moi.p) point(p.x, p.z, 5, '#2f6fd6');
   x.save(); x.translate(X(moi.p.x), Z(moi.p.z)); x.rotate(-moi.cap); x.beginPath(); x.moveTo(0, -15); x.lineTo(11, 12); x.lineTo(0, 6); x.lineTo(-11, 12); x.closePath(); x.fillStyle = '#16327e'; x.fill(); x.lineWidth = 3; x.stroke(); x.restore();
@@ -1606,7 +1622,7 @@ function consigne() {
   if (seconde() && conduite.h) return conduite.poste ? 'Garde ta place : le chef arrive pour le contrôle.' : peutConfirmer() ? 'Confirme que tu es en place.' : `Place-toi en ${role}${mode === 'facile' ? " sur l'anneau jaune" : ''} et arrête-toi.`;
   if (marcheAuto) return 'Les gendarmes rejoignent leur place.';
   if (cible) return cible.siege === 1 ? 'Contrôle le conducteur.' : cible.siege === -1 ? 'Contrôle le passager.' : "Demande la carte d'identité.";
-  if (prochain()?.siege && depart.etat === 'vient') return depart.gene ? 'Écarte-toi pour laisser la voiture se garer.' : 'La voiture à contrôler arrive : suis la flèche.';
+  const suite = prochain(); if (suite?.siege) return pasEncoreLa(suite) ? depart.gene ? 'Écarte-toi pour laisser la voiture se garer.' : "Une voiture arrive. Attends qu'elle se gare." : suite.siege > 0 ? 'Va contrôler le conducteur.' : 'Va contrôler le passager.';
   return prochain() ? "Suis la flèche jusqu'au prochain contrôle." : passagerAssis() ? 'Emmène la personne à la brigade.' : 'Tous les contrôles sont faits.';
 }
 function guider() {
