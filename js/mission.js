@@ -26,7 +26,7 @@ export function creerMission(o) {
   const mari = creerHabitant(MARI); mari.visible = false; rue.g.add(mari);
   const femme = creerHabitant(EPOUSE), BLESSEE = { x: 4.42, z: -7.85, baisse: .5 }; femme.visible = false; rue.g.add(femme); // assise par terre contre le lit
   const M = { actif: false, phase: '', faite: false, p: new THREE.Vector3() }, attentes = [], V = new THREE.Vector3();
-  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, presse = 0, sonne = false, entre = false, hote = null, aVoir = false, ordre = null, menottes = null, geste = 0, battant = 0, pousse = false, baisse = 0, bilan = '', escorte = null, monte = 0, transport = false, L = null, H = null;
+  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, presse = 0, sonne = false, entre = false, hote = null, aVoir = false, ordre = null, menottes = null, geste = 0, battant = 0, pousse = false, baisse = 0, bilan = '', avant = [], escorte = null, monte = 0, transport = false, L = null, H = null;
   let captif = mari; // l'homme que l'on menotte et conduit : celui de l'appartement, ou le cambrioleur
   let apres = null, capSuivi = 0;
   let mot = null; // consigne pendant les scènes
@@ -53,9 +53,9 @@ export function creerMission(o) {
 
   /* ---------- 1. La brigade ---------- */
   /** La patrouille quitte la place pour la brigade. retour : s'il reste des contrôles, on revient ensuite sur la place. */
-  M.lancer = retour => { preparer(VIF); apres = retour ?? null; brigade(); };
+  M.lancer = retour => { avant = []; preparer(VIF); apres = retour ?? null; brigade(); };
   /** La mission commence par l'appel du CORG, en voiture devant la brigade. */
-  M.appeler = histoire => { preparer(histoire === 'cambriolage' ? CASSE : VIF); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(appel); };
+  M.appeler = (histoire, suite) => { avant = suite ? M.ligneBilan() : []; preparer(histoire === 'cambriolage' ? CASSE : VIF); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(() => suite && dit('Vous', "L'individu est remis à la brigade.")).then(appel); };
   function preparer(histoire) {
     apres = null; H = histoire; L = H.lieu; casse.ranger(); H.preparer?.(); essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = presse = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
     eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); libererAppartement(); prise = o.prise() ?? null; M.fini = entre = false;
@@ -122,7 +122,8 @@ export function creerMission(o) {
     patrouille.conduire(STOP(), 11, true); patrouille.arriver(); controler();
   };
   /** Pour reprendre directement sur place. */
-  M.reprendre = histoire => { preparer(histoire === 'cambriolage' ? CASSE : VIF); patrouille.conduire(STOP(), 11, true); patrouille.arriver(); controler(); };
+  M.histoire = () => H === CASSE ? 'cambriolage' : 'vif';
+  M.reprendre = histoire => { avant = []; preparer(histoire === 'cambriolage' ? CASSE : VIF); patrouille.conduire(STOP(), 11, true); patrouille.arriver(); controler(); };
 
   /* ---------- 3. La porte ---------- */
   M.peutSonner = () => M.phase === 'libre' && H === VIF && !M.fini && !entre && M.p.y > 2.6 && Math.hypot(M.p.x - RUE.x - 1.45, M.p.z - PORTE.z) < 1.7;
@@ -204,7 +205,9 @@ export function creerMission(o) {
   }
   function conclureDepot() {
     cinema(false); noir = fondu = 0; voile.style.opacity = 0; transport = false; if (prise) prise.m.visible = false; prise = null; const X = BRIGADE.x, Z = BRIGADE.z, j = eux.findIndex(e => e.joue), P = [[X - .2, 0, Z + 4.4, 0], [X + 1.3, 0, Z + 4.2, 0], [X - 1.7, 0, Z + 4.2, 0]]; [P[0], P[j]] = [P[j], P[0]]; descendre(P);
-    bilan = "Entrée en flagrant délit (article 53 du code de procédure pénale). Femme blessée trouvée dans la chambre et confiée aux secours. Homme interpellé par l'appui, descendu menotté jusqu'à la voiture, puis conduit à la brigade."; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
+    bilan = "Entrée en flagrant délit (article 53 du code de procédure pénale). Femme blessée trouvée dans la chambre et confiée aux secours. Homme interpellé par l'appui, descendu menotté jusqu'à la voiture, puis conduit à la brigade.";
+    if (H === VIF && o.enchaine()) { M.appeler('cambriolage', true); return; } // même patrouille : le CORG l'envoie sur le cambriolage
+    M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
   }
 
   /* ---------- Conduite : le joueur prend le volant quand il veut, dans la rue ---------- */
@@ -225,7 +228,7 @@ export function creerMission(o) {
   /** Texte du bouton d'action, s'il y a quelque chose à faire ici. */
   M.action = () => ordre ? ordre.bouton : M.peutSonner() ? 'Sonner à la porte' : aLaPortiere() && !eux[1].joue ? (eux[0].joue ? "Ordre à l'appui : le faire monter en voiture" : "Faire monter l'homme dans la voiture") : H?.action?.() ?? '';
   M.agir = () => { if (document.body.classList.contains('cine')) return false; if (ordre) { ordre.r(); return true; } if (M.peutSonner()) { M.sonner(); return true; } if (aLaPortiere() && !eux[1].joue) { installer(); return true; } if (M.phase === 'libre' && H.agir?.()) return true; if (M.peutConduire()) { M.conduire(); return true; } return false; };
-  M.ligneBilan = () => H === CASSE ? casse.bilan() : bilan ? [{ lieu: '15 rue de la Paix', texte: bilan }] : [];
+  M.ligneBilan = () => [...avant, ...(H === CASSE ? casse.bilan() : bilan ? [{ lieu: '15 rue de la Paix', texte: bilan }] : [])];
   M.etape = () => { // où aller maintenant
     if (auVolant() && H.auVolant && !transport) return H.etape();
     if (M.fini) return null; if (transport && auVolant()) return L === LBRIGADE ? { x: BRIGADE.x + 1.6, z: BRIGADE.z + 7.7, nom: 'Brigade' } : { x: RX(L === LRUE ? patrouille.x > RX(30) ? 62 : -62 : Math.sin(patrouille.cap) > 0 ? 84 : -84), z: L.z + 9, nom: 'Vers la brigade' };
@@ -387,6 +390,6 @@ export function creerMission(o) {
     if (escorte && menottes) menottes.visible = captif.visible;
   };
   /** Tout est rangé : le quartier retrouve ses gendarmes. */
-  M.ranger = () => { o.volant.ranger(); casse.ranger(); essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } libererAppartement(); eux = []; prise = null; entre = false; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
+  M.ranger = () => { o.volant.ranger(); casse.ranger(); essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } libererAppartement(); eux = []; prise = null; entre = false; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; avant = []; };
   return M;
 }

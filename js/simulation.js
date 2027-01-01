@@ -312,6 +312,7 @@ const mission = creerMission({
     return { x, y, n, repere };
   },
   derriere: c => { derriere = c; }, orienter: (c, baisse = 0) => { if (c !== null) lacet = refCap = c; else lacet = refCap = -Math.PI / 2; refTouche = ''; derriere = null; tangage = premiere ? baisse : .08; stick.x = stick.y = 0; touches.clear(); },
+  enchaine: () => scenario === 'controles', // patrouille complète : les contrôles, la VIF, puis le cambriolage
   bilan: () => { faireBilan(); montrer('bilan'); },
 });
 /** Un appel radio : souffle court puis bip. */
@@ -326,7 +327,7 @@ function viderQuartier() { for (const g of gens) { g.fait = true; g.statut = 'pa
 /** Les contrôles sont finis : la patrouille repart en voiture. debut : 'appel' (appel du CORG), 'place' (devant l'immeuble), sinon la brigade. */
 function lancerMission(debut, retour) {
   fermerArmes(); prendre(null); cible = enCours = controle = dispositif = voulu = vueAuto = derriere = marcheAuto = null; conduite = { ...REPOS }; touches.clear(); stick.x = stick.y = 0; $('replacer').hidden = true; if (tuto !== null) finirTuto(); dire();
-  etat = 'mission'; $('aide').hidden = true; lacet = 0; tangage = 0; if (debut === 'appel') mission.appeler(scenario); else if (debut) mission.reprendre(scenario); else mission.lancer(retour);
+  etat = 'mission'; $('aide').hidden = true; lacet = 0; tangage = 0; if (debut === 'appel') mission.appeler(scenario); else if (debut) mission.reprendre(retour || scenario); else mission.lancer(retour);
 }
 const libellePasser = $('passer-trajet').lastElementChild; $('passer-trajet').onclick = () => { $('passer-trajet').blur(); passerScene(); };
 const passerScene = () => mission.actif ? mission.passerScene() : trajet.finir();
@@ -1679,11 +1680,11 @@ function conclure(dt) {
 }
 function faireBilan() {
   const el = (n, t, c) => { const e = document.createElement(n); e.textContent = insecable(t); if (c) e.className = c; return e; }, s = Math.round(duree), n = journal.length, seule = scenario !== 'controles' && mission.actif;
-  $('b-titre-controles').textContent = seule ? 'Ton intervention' : 'Tes contrôles';
+  $('b-titre-controles').textContent = seule ? 'Ton intervention' : 'Ta patrouille';
   $('b-resume').textContent = insecable(`${NOM_ROLE[role]}${seule ? '' : ', mode ' + mode}. Durée : ${s >= 60 ? Math.floor(s / 60) + ' min ' : ''}${s % 60} s.`);
   $('b-controles').replaceChildren(...(seule ? [] : parOrdre).map(h => { const l = document.createElement('li'); l.append(el('strong', h.lieu), el('span', h.bilan ?? 'Contrôle fait')); return l; }));
   for (const b of mission.ligneBilan()) { const l = document.createElement('li'); l.append(el('strong', b.lieu), el('span', b.texte)); $('b-controles').append(l); }
-  $('suivante').hidden = scenario === 'cambriolage';
+  $('suivante').hidden = scenario !== 'vif';
   $('b-titre-erreurs').textContent = n ? `${n} erreur${n > 1 ? 's' : ''}` : 'Aucune erreur';
   $('b-erreurs').replaceChildren(...[...new Set(journal.map(j => j.h?.lieu + '|' + j.texte))].map(c => { const [lieu, texte] = c.split('|'), l = document.createElement('li'); l.append(el('strong', lieu), el('span', texte)); return l; })); $('b-erreurs').hidden = !n;
 }
@@ -1719,12 +1720,12 @@ function nouvellePartie(jouer) {
 
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */
 const chaud = window.claude?.hot;
-chaud?.snapshot?.(() => ({ joue: enPartie(), mission: mission.actif, scenario, mode, role, perso, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
+chaud?.snapshot?.(() => ({ joue: enPartie(), mission: mission.actif, histoire: mission.actif && mission.histoire(), scenario, mode, role, perso, x: joueur.p.x, z: joueur.p.z, lacet, premiere, faits: gens.map(g => g.fait) }));
 function demarrer(d = {}) {
   let qui = d.role; try { qui ??= localStorage.getItem('role'); } catch { /* chef par défaut */ } role = qui in ROLES ? qui : 'chef';
   let quiEst = d.perso; try { quiEst ??= localStorage.getItem('perso'); } catch { /* premier personnage par défaut */ } choisirPerso(quiEst);
   let sc = d.scenario; try { sc ??= localStorage.getItem('scene'); } catch { /* contrôles par défaut */ } choisirScene(sc);
-  if (d.joue && d.mission) { viderQuartier(); commencer(d.mode, false); lancerMission('place'); }
+  if (d.joue && d.mission) { viderQuartier(); commencer(d.mode, false); lancerMission('place', d.histoire); }
   else if (d.joue) { joueur.p.set(d.x, 0, d.z); lacet = formation = joueur.cap = d.lacet; gens.forEach((g, i) => { g.fait = !!d.faits?.[i]; if (g.fait && !g.siege) { g.statut = 'parti'; g.m.visible = false; g.o.x = g.o.z = 1e4; } }); if (fini('voiture')) depart.disparaitre(); majObjectifs(); commencer(d.mode, false); }
   let vue = d.premiere; try { vue ??= localStorage.getItem('vue') === '1'; } catch { /* vue par défaut */ } changerVue(!!vue);
   let niveau = d.mode; try { niveau ??= localStorage.getItem('mode'); } catch { /* mode facile */ } if (!enPartie()) choisirMode(niveau);
