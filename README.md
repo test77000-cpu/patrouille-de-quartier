@@ -1,6 +1,6 @@
 # Patrouille de quartier
 
-Jeu 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
+Simulation 3D à la troisième ou à la première personne, dans le navigateur. Le joueur est un gendarme accompagné de deux collègues ; il contrôle deux habitants d'un quartier, puis le conducteur et le passager d'une voiture (identités fictives). Le joueur choisit ses réponses : motif du contrôle, carte vitale acceptée ou non. Demander sa carte d'identité au passager lors d'un contrôle routier déclenche une erreur. La partie commence en voiture : la patrouille roule jusqu'à la place, puis descend (Entrée ou « Passer le trajet » pour commencer tout de suite).
 
 À l'accueil (ou dans le menu de pause), le joueur choisit la scène : les contrôles, l'intervention pour violences intrafamiliales (VIF) ou le cambriolage. Le bouton TPV / FPV (touche V) change de vue à tout moment.
 
@@ -8,9 +8,9 @@ Au début, un appel radio du CORG envoie la patrouille contrôler la place de la
 
 Troisième scène : un cambriolage au 8 rue des Lilas. La victime attend devant chez elle, le voisin est sur le pas de sa porte, et une caméra est fixée sur un poteau de l'autre côté de la rue. Les témoins ne répondent qu'aux questions posées ; le bilan indique celles qui ont été oubliées. Une fois le signalement diffusé, la patrouille parcourt le lotissement, à pied ou en voiture. Elle y croise trois hommes, dont un seul correspond à la description. Pour le contrôler, le chef se place en face, l'appui derrière lui et la couverture de l'autre côté, tournée vers l'extérieur. L'homme refuse de montrer sa pièce d'identité : le chef choisit alors le motif du contrôle (la bonne réponse est le signalement, article 78-2 du code de procédure pénale). Il présente alors sa carte d'identité, puis ouvre son sac à dos à la demande du chef : les bijoux volés sont dedans. Le chef ordonne à l'appui de l'interpeller (E) ; en appui, c'est le joueur qui le menotte. Dans `js/cambriolage.js`, les questions et les réponses sont dans `TEMOINS`, les passants dans `PASSANTS` et les motifs dans `MOTIFS`. L'appui conduit ensuite l'homme menotté à la voiture, et le joueur prend le volant pour le ramener à la brigade.
 
-## Lancer le jeu
+## Lancer la simulation
 
-Le jeu utilise des modules JavaScript : il faut un petit serveur local, ouvrir `index.html` directement ne suffit pas.
+La simulation utilise des modules JavaScript : il faut un petit serveur local, ouvrir `index.html` directement ne suffit pas.
 
 ```
 python3 -m http.server 8000
@@ -21,7 +21,7 @@ Puis ouvrir http://localhost:8000
 ## Modes
 
 - **Mode facile** : les autres gendarmes se placent automatiquement.
-- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, le jeu affiche une carte vue du haut : chaque gendarme est sélectionné à son tour, un clic sur la carte le pose (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
+- **Mode difficile** : le joueur place les trois gendarmes, chef de patrouille compris. À moins de 10 m d'une personne, la simulation affiche une carte vue du haut : chaque gendarme est sélectionné à son tour, un clic sur la carte le pose (près de la personne, la carte s'agrandit quelques secondes : un autre clic l'ajuste, sinon rien à faire). Le chef et l'appui font face d'office à la personne ; le champ de surveillance de la couverture (120°, 15 m) se tourne en le faisant glisser. Le chef se place à moins de 5 m de la personne.
 - « Placement conseillé » montre sur la carte une bonne disposition, et l'écart avec celle du joueur.
 
 ## Personnages
@@ -97,4 +97,4 @@ Les résultats arrivent dans `blender/sortie/` : copier les `.glb` dans `modeles
 
 ## Crédits
 
-Les trois gendarmes et leur voiture : modèles 3D créés avec [Meshy](https://www.meshy.ai), puis adaptés pour ce jeu. Les autres personnages (corps, visages, cheveux, vêtements et chaussures) : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour ce jeu.
+Les trois gendarmes et leur voiture : modèles 3D créés avec [Meshy](https://www.meshy.ai), puis adaptés pour cette simulation. Les autres personnages (corps, visages, cheveux, vêtements et chaussures) : MakeHuman, créés avec l'extension MPFB ; les personnages exportés sont sous licence CC0. Uniforme de gendarme, véhicules, immeubles et végétation : modélisés pour cette simulation.
