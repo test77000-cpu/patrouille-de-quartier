@@ -37,8 +37,8 @@ export function creerVehicule(scene) {
     }
     return !gens.some(g => Math.hypot(x - g.x, z - g.z) < g.r + l);
   };
-  /** Vient se garer pour que joueur { x, z } atteigne la portière arrière après `distance` mètres de marche. */
-  v.venir = (joueur, distance, gens) => {
+  /** Cases que la voiture peut atteindre depuis sa place, avec leur coût et le chemin qui y mène. sol(x, z) : coût du terrain. */
+  const explorer = (gens, sol = () => 1) => {
     const N = NX * NZ, ok = new Uint8Array(N), cout = new Float32Array(N).fill(Infinity), avant = new Int32Array(N).fill(-1), X = i => X0 + i % NX, Z = i => Z0 + Math.floor(i / NX);
     for (let i = 0; i < N; i++) ok[i] = passe(X(i), Z(i), LARGE, gens) ? passe(X(i), Z(i), 2.1, gens) ? 2 : 1 : 0;
     const dx = Math.sin(v.cap), dz = Math.cos(v.cap), dep = { x: v.x + dx * 2.2, z: v.z + dz * 2.2 }; let i0 = 0, d0 = Infinity;
@@ -49,9 +49,28 @@ export function creerVehicule(scene) {
       const a = i % NX, b = Math.floor(i / NX);
       for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) {
         if (!p && !q || a + p < 0 || a + p >= NX || b + q < 0 || b + q >= NZ) continue; const j = i + p + q * NX; if (!ok[j] || vus[j]) continue;
-        const c = cout[i] + Math.hypot(p, q) * (ok[j] === 2 ? 1 : 2.5); if (c < cout[j]) { cout[j] = c; avant[j] = i; file.push(j); }
+        const c = cout[i] + Math.hypot(p, q) * (ok[j] === 2 ? 1 : 2.5) * sol(X(j), Z(j)); if (c < cout[j]) { cout[j] = c; avant[j] = i; file.push(j); }
       }
     }
+    /** Chemin tendu jusqu'à la case i : on garde les lignes droites où la voiture passe, sans quitter le dallage ou la route pour couper. */
+    const chemin = i => {
+      const brut = [], prix = [0]; for (; i >= 0; i = avant[i]) brut.unshift([X(i), Z(i)]);
+      for (let k = 1; k < brut.length; k++) prix.push(prix[k - 1] + Math.hypot(brut[k][0] - brut[k - 1][0], brut[k][1] - brut[k - 1][1]) * sol(...brut[k]));
+      const droit = (p, q) => { const a = brut[p], b = brut[q], L = Math.hypot(b[0] - a[0], b[1] - a[1]); let c = 0; for (let k = 0; k <= L; k += .4) { const x = a[0] + (b[0] - a[0]) * k / L, z = a[1] + (b[1] - a[1]) * k / L; if (!passe(x, z, LARGE - .05, gens)) return false; c += sol(x, z) * .4; } return c <= prix[q] - prix[p] + 2; };
+      const tendu = [[v.x - dx * 2, v.z - dz * 2], [dep.x, dep.z]]; for (let k = 0; k < brut.length - 1;) { let j = brut.length - 1; while (j > k + 1 && !droit(k, j)) j--; tendu.push(brut[j]); k = j; }
+      return tendu;
+    };
+    return { N, ok, cout, avant, X, Z, chemin };
+  };
+  /** Quitte la place par l'allée, puis prend la route vers l'est. Renvoie false si rien ne passe. */
+  v.partir = gens => {
+    const { N, cout, X, Z, chemin } = explorer(gens, (x, z) => dur(x, z) || z > 32.5 ? 1 : 3); let but = -1;
+    for (let i = 0; i < N; i++) if (X(i) > 20 && Z(i) === 37 && cout[i] < Infinity && (but < 0 || X(i) > X(but))) but = i;
+    if (but < 0) return false; rouler([...chemin(but), [75, 36.9]], 11); v.calme = true; v.vitesse = 0; return true;
+  };
+  /** Vient se garer pour que joueur { x, z } atteigne la portière arrière après `distance` mètres de marche. */
+  v.venir = (joueur, distance, gens) => {
+    const { N, ok, cout, avant, X, Z, chemin } = explorer(gens);
     let mieux = null;
     for (let i = 0; i < N; i++) {
       const x = X(i), z = Z(i), d = Math.hypot(x - joueur.x, z - joueur.z); if (cout[i] === Infinity || d < distance - 1 || d > distance + 3 || !dur(x, z)) continue;
@@ -60,10 +79,7 @@ export function creerVehicule(scene) {
       if (!mieux || note < mieux.note) mieux = { note, i };
     }
     if (!mieux) return false;
-    const brut = []; for (let i = mieux.i; i >= 0; i = avant[i]) brut.unshift([X(i), Z(i)]);
-    const droit = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k <= L; k += .4) if (!passe(a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L, LARGE - .05, gens)) return false; return true; };
-    const tendu = [[v.x - dx * 2, v.z - dz * 2], [dep.x, dep.z]]; for (let i = 0; i < brut.length - 1;) { let j = brut.length - 1; while (j > i + 1 && !droit(brut[i], brut[j])) j--; tendu.push(brut[j]); i = j; }
-    rouler(tendu); return true;
+    rouler(chemin(mieux.i)); return true;
   };
   const point = d => { const { pts, cumul, L } = route; d = Math.max(0, Math.min(L, d)); let i = 1; while (i < pts.length - 1 && cumul[i] < d) i++; const t = (d - cumul[i - 1]) / (cumul[i] - cumul[i - 1] || 1), a = pts[i - 1], b = pts[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
   /** pietons : { x, z } devant lesquels la voiture s'arrête. */

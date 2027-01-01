@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { creerRue, creerBrigade, RUE, BRIGADE, ZONES, COTES, CHAUSSEE, pente } from './lieux.js';
 import { creerCambriolage } from './cambriolage.js';
 import { geneDe } from './volant.js';
+import { obstacles as quartier } from './monde.js';
 import { creerHabitant } from './modeles.js';
 import { SIEGES, asseoir, lever } from './trajet.js';
 
@@ -27,6 +28,7 @@ export function creerMission(o) {
   const M = { actif: false, phase: '', faite: false, p: new THREE.Vector3() }, attentes = [], V = new THREE.Vector3();
   let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, presse = 0, sonne = false, entre = false, hote = null, aVoir = false, ordre = null, menottes = null, geste = 0, battant = 0, pousse = false, baisse = 0, bilan = '', escorte = null, monte = 0, transport = false, L = null, H = null;
   let captif = mari; // l'homme que l'on menotte et conduit : celui de l'appartement, ou le cambrioleur
+  let apres = null, capSuivi = 0;
   let mot = null; // consigne pendant les scènes
   rue.surligner(0);
   // Lieux : zones de marche, murs qui arrêtent la caméra, et chaussée où rouler
@@ -50,22 +52,27 @@ export function creerMission(o) {
   function descendre(places) { eux.forEach((e, i) => { if (e.assis) lever(e.m, scene); e.assis = false; enScene(e, ...places[i]); }); }
 
   /* ---------- 1. La brigade ---------- */
-  M.lancer = () => { preparer(VIF); brigade(); };
+  /** La patrouille quitte la place pour la brigade. retour : s'il reste des contrôles, on revient ensuite sur la place. */
+  M.lancer = retour => { preparer(VIF); apres = retour ?? null; brigade(); };
   /** La mission commence par l'appel du CORG, en voiture devant la brigade. */
   M.appeler = histoire => { preparer(histoire === 'cambriolage' ? CASSE : VIF); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(appel); };
   function preparer(histoire) {
-    H = histoire; L = H.lieu; casse.ranger(); H.preparer?.(); essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = presse = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
+    apres = null; H = histoire; L = H.lieu; casse.ranger(); H.preparer?.(); essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = presse = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
     eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); libererAppartement(); prise = o.prise() ?? null; M.fini = entre = false;
     o.libererPrise(); if (prise) prise.vers = null; // à partir d'ici, c'est la mission qui l'anime
   }
   async function brigade() {
-    cinema(true); M.phase = 'route'; mot = "Vous ramenez l'individu à la brigade.";
+    cinema(true); M.phase = 'route'; mot = prise ? "Vous emmenez l'individu à la brigade." : 'Vous rentrez à la brigade.'; let roule = false;
+    await rideau(true, () => { embarquer(true); roule = patrouille.partir(o.riverains()); capSuivi = capVue = patrouille.cap; M.p.set(patrouille.x, 0, patrouille.z); plan = 'depart'; o.sonPorte(); });
+    if (roule) await jusqua(() => patrouille.etat !== 'roule' || patrouille.x > 42); // la voiture quitte la place et s'éloigne sur la route
     await rideau(true, () => { embarquer(true); patrouille.conduire([[BRIGADE.x + 46, BRIGADE.z + 8.7], [BRIGADE.x + 14, BRIGADE.z + 8.7], [BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); plan = 'brigade'; M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); });
     await jusqua(() => patrouille.etat !== 'roule');
-    await deposer();
-    await rideau(true, () => { if (prise) prise.m.visible = false; prise = null; embarquer(false); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; });
-    await dit('Vous', "L'individu est remis à la brigade."); appel();
+    const remis = !!prise; if (remis) await deposer();
+    await rideau(true, () => { if (prise) prise.m.visible = false; prise = null; embarquer(false); M.phase = 'appel'; mot = apres ? 'Vous retournez sur la place.' : 'Appel du CORG.'; plan = 'appel'; });
+    if (apres) { await dit('Vous', "L'individu est remis à la brigade. On retourne sur la place pour finir les contrôles."); o.dire(); await rideau(true, revenir); return; }
+    if (remis) await dit('Vous', "L'individu est remis à la brigade."); appel();
   }
+  const revenir = () => { const f = apres; apres = null; f(); };
   /** La voiture est devant la brigade : on fait entrer la personne interpellée. */
   async function deposer() {
     await rideau(true, () => {
@@ -100,7 +107,7 @@ export function creerMission(o) {
   }
   /** Passe la scène en cours, jusqu'au moment suivant où le joueur a quelque chose à faire. */
   M.passerScene = () => {
-    if (!M.actif || !['route', 'depot', 'appel', 'sortie'].includes(M.phase)) return; essai++; attentes.length = 0; o.taire(); fondu = noir = 0; if (transport && M.phase === 'depot') { conclureDepot(); return; } M.phase = '';
+    if (!M.actif || !['route', 'depot', 'appel', 'sortie'].includes(M.phase)) return; essai++; attentes.length = 0; o.taire(); fondu = noir = 0; if (apres) { revenir(); return; } if (transport && M.phase === 'depot') { conclureDepot(); return; } M.phase = '';
     patrouille.conduire(STOP(), 11, true); patrouille.arriver(); controler();
   };
   /** Pour reprendre directement sur place. */
@@ -264,6 +271,7 @@ export function creerMission(o) {
   }
 
   M.avancer = (dt, t) => {
+    if (plan === 'depart') M.p.set(patrouille.x, 0, patrouille.z);
     t0 += dt; noir = Math.max(0, Math.min(1, noir + (fondu ? 1 : -1) * dt / VOILE)); voile.style.opacity = noir;
     for (const e of eux) if (e.assis) asseoir(e, animer, dt, t);
     if (o.volant.actif) { o.volant.avancer(dt, t, o.commandes(dt, patrouille.cap)); M.p.set(patrouille.x, 0, patrouille.z); }
@@ -331,6 +339,11 @@ export function creerMission(o) {
     if (plan && un && e) { // scène vue par les yeux du joueur
       const base = M.phase === 'porte' && !sonne && e === eux[0] ? Math.atan2(e.x - RX(SONNETTE.x), e.z - SONNETTE.z) : M.phase === 'porte' && !entre ? Math.atan2(e.x - RX(2.75), e.z - PORTE.z) : e.cap - Math.PI; capVue = Math.abs(angle(base - capVue)) > 1.6 ? base : angle(capVue + angle(base - capVue) * (1 - Math.exp(-6 * dt)));
       baisse = amorti(baisse, e.vise?.baisse ?? 0, 4, dt); camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage - baisse, capVue + r.lacet, 0, 'YXZ'); e.m.visible = false; return;
+    }
+    if (plan === 'depart') { // la caméra suit la voiture ; elle se rapproche quand un immeuble la gêne
+      capSuivi = angle(capSuivi + angle(P.cap - capSuivi) * (1 - Math.exp(-2.6 * dt))); const a = capSuivi + Math.PI + r.lacet, h = 2.9 + Math.max(-.6, r.tangage * 3); let d = 1.5;
+      for (const D = etroit ? 10 : 7.4; d < D && !quartier.some(b => b.x0 !== undefined && b.h > 2.5 && P.x + Math.sin(a) * (d + .6) > b.x0 - .3 && P.x + Math.sin(a) * (d + .6) < b.x1 + .3 && P.z + Math.cos(a) * (d + .6) > b.z0 - .3 && P.z + Math.cos(a) * (d + .6) < b.z1 + .3); d += .2); recul = d < recul * 8 ? d / 8 : amorti(recul, d / 8, 3, dt); d = recul * 8;
+      return vise(P.x + Math.sin(a) * d, h + Math.max(0, 5 - d) * .5, P.z + Math.cos(a) * d, P.x, 1.1, P.z);
     }
     if (plan === 'brigade') return vise(BRIGADE.x - 8, 2.3, BRIGADE.z + (etroit ? 14.6 : 12.4), P.x - 1, 1.5, P.z - 1.5);
     if (plan === 'depot') return vise(BRIGADE.x - (etroit ? 4.6 : 5.4), 2.5, BRIGADE.z + 9.6 - Math.min(1, t0 * .02), BRIGADE.x + 1.1, 1.45, BRIGADE.z + 2.4);
