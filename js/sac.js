@@ -32,6 +32,8 @@ export function creerSac(m) {
   return {
     /** Remis sur son dos. */
     porter() { ouvert.removeFromParent(); os.add(porte); porte.position.copy(pose[0]); porte.quaternion.copy(pose[1]); porte.scale.copy(pose[2]); porte.visible = true; },
+    /** Emporté par la patrouille. */
+    ranger() { ouvert.removeFromParent(); porte.visible = false; },
     poser(scene, x, z, cap) { scene.attach(porte); de = [porte.position.clone(), porte.quaternion.clone()]; const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, cap, 0, 'YXZ')); vers = [new THREE.Vector3(0, -1.22 * e, .22 * e).applyQuaternion(q).add(new THREE.Vector3(x, .12, z)), q]; ouvert.position.set(x, .03, z); ouvert.rotation.y = cap; ouvert.visible = false; scene.add(ouvert); },
     /** k de 0 (sur le dos) à 1 (ouvert au sol). */
     avancer(k) { const t = Math.min(1, k / .8), s = t * t * (3 - 2 * t); porte.position.lerpVectors(de[0], vers[0], s); porte.quaternion.slerpQuaternions(de[1], vers[1], s); porte.visible = k < .9; ouvert.visible = !porte.visible; },

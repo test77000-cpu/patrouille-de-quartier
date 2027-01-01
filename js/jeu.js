@@ -195,23 +195,30 @@ function choisirMode(m) {
 }
 for (const m of ['facile', 'difficile']) $(m).onclick = () => choisirMode(m);
 $('jouer').onclick = () => { commencer(mode); if (!tactile) verrouiller(); };
-/** Accueil : 1 = le personnage, 2 = le rôle, 3 = le mode, puis Jouer. */
 /** Scène jouée en premier : 'controles' (place de la Cité Soleil), 'vif' (15 rue de la Paix) ou 'cambriolage' (8 rue des Lilas). */
 const SCENES = ['controles', 'vif', 'cambriolage']; let scenario = 'controles';
 function choisirScene(s) { scenario = SCENES.includes(s) ? s : 'controles'; for (const n of SCENES) $('scene-' + n).setAttribute('aria-pressed', n === scenario); try { localStorage.setItem('scene', scenario); } catch { /* choix non conservé */ } }
-$('scene-controles').onclick = () => { choisirScene('controles'); etapeMenu(4); $('jouer').focus(); };
-for (const n of ['vif', 'cambriolage']) $('scene-' + n).onclick = () => { choisirScene(n); $('jouer').onclick(); };
-function etapeMenu(n) { for (const k of [1, 2, 3, 4]) $('etape-' + k).hidden = n !== k; $('menu').scrollTop = 0; }
-$('retour-perso').onclick = () => { etapeMenu(1); $('perso-' + perso).focus(); };
-$('retour-role').onclick = () => { etapeMenu(2); $('role-' + role).focus(); };
-$('retour').onclick = () => { etapeMenu(3); $('scene-' + scenario).focus(); };
+/* Accueil : 1 = le personnage, 2 = le rôle, 3 = la scène, 4 = le mode (pour les contrôles) et Jouer.
+   Ce qui est choisi reste affiché en haut ; on touche une vignette pour changer, puis on revient où l'on en était. */
+const ETAPES = ['perso', 'role', 'scene'], faits = new Set(), ROLE_COURT = { chef: 'Chef de patrouille', appui: 'Appui', couverture: 'Couverture' };
+function etapeMenu(n) {
+  for (const k of [1, 2, 3, 4]) $('etape-' + k).hidden = n !== k; $('menu').scrollTop = 0; $('recap').hidden = !faits.size;
+  const textes = { perso: $('perso-' + perso).textContent.trim(), role: ROLE_COURT[role], scene: $('scene-' + scenario).firstElementChild.textContent };
+  ETAPES.forEach((e, i) => { const b = $('change-' + e); b.hidden = !faits.has(e); b.querySelector('b').textContent = textes[e]; b.setAttribute('aria-label', `${textes[e]} : changer`); if (n === i + 1) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  $('change-perso').firstElementChild.src = $('perso-' + perso).firstElementChild.src; const avecMode = scenario === 'controles'; $('choix-mode').hidden = !avecMode; $('mode-titre').textContent = avecMode ? '4. Le mode' : 'Tout est prêt';
+  (n === 4 ? $('jouer') : $(ETAPES[n - 1] + '-' + [perso, role, scenario][n - 1])).focus();
+}
+/** Un choix est fait : on passe au premier qui manque encore, ou au bouton Jouer. */
+function choixFait(e) { faits.add(e); const i = ETAPES.findIndex(k => !faits.has(k)); etapeMenu(i < 0 ? 4 : i + 1); }
+ETAPES.forEach((e, i) => { $('change-' + e).onclick = () => etapeMenu(i + 1); });
+for (const n of SCENES) $('scene-' + n).onclick = () => { choisirScene(n); choixFait('scene'); };
 const NOM_ROLE = { chef: 'Chef de patrouille', appui: 'Gendarme en appui', couverture: 'Gendarme en couverture' };
 function choisirPerso(n) {
   perso = PERSOS.includes(n) ? n : 'chef'; for (const k of PERSOS) $('perso-' + k).setAttribute('aria-pressed', k === perso);
-  $('retour-perso').lastElementChild.textContent = $('perso-' + perso).textContent.trim(); try { localStorage.setItem('perso', perso); } catch { /* choix non conservé */ }
+  try { localStorage.setItem('perso', perso); } catch { /* choix non conservé */ }
   choisirRole(role);
 }
-PERSOS.forEach((n, k) => { $('perso-' + n).firstElementChild.src = portrait(corps[k], 22); scene.add(corps[k]); $('perso-' + n).onclick = () => { choisirPerso(n); etapeMenu(2); $('role-' + role).focus(); }; });
+PERSOS.forEach((n, k) => { $('perso-' + n).firstElementChild.src = portrait(corps[k], 22); scene.add(corps[k]); $('perso-' + n).onclick = () => { choisirPerso(n); choixFait('perso'); }; });
 function choisirRole(r) {
   role = r in ROLES ? r : 'chef'; const g = collegues.find(c => c.cote === ROLES[role]);
   const ordre = [...corps], a = PERSOS.indexOf(perso), b = places.indexOf(g ?? joueur); [ordre[a], ordre[b]] = [ordre[b], ordre[a]]; places.forEach((q, k) => { q.m = ordre[k]; });
@@ -219,10 +226,9 @@ function choisirRole(r) {
   for (const n in ROLES) $('role-' + n).setAttribute('aria-pressed', n === role);
   $('facile').lastElementChild.textContent = g ? 'Un anneau jaune te montre où te placer. Arrête-toi, puis confirme que tu es en place.' : 'Les autres gendarmes se placent automatiquement.';
   $('difficile').lastElementChild.textContent = g ? 'Tu choisis ta place sans aide. Arrête-toi, puis confirme que tu es en place.' : 'Avant chaque contrôle, tu places les trois gendarmes sur une carte, chef de patrouille compris.';
-  $('retour-role').lastElementChild.textContent = NOM_ROLE[role];
   try { localStorage.setItem('role', role); } catch { /* choix non conservé */ }
 }
-for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); etapeMenu(3); $('scene-' + scenario).focus(); };
+for (const n in ROLES) $('role-' + n).onclick = () => { choisirRole(n); choixFait('role'); };
 const trajet = creerTrajet({ patrouille, scene, camera, animer, voile: $('voile'), places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }) });
 let raccord = null; // dernière image du trajet : la caméra du jeu la rejoint en douceur
 /** La patrouille est à pied sur la place : le jeu commence. */
@@ -1579,7 +1585,7 @@ $('ouvrir-reglages').onclick = $('pause-reglages').onclick = ouvrirReglages; $('
 for (const n of SCENES) $('aller-' + n).onclick = () => { choisirScene(n); nouvellePartie(true); if (!tactile) verrouiller(); };
 $('suivante').onclick = () => { choisirScene('cambriolage'); nouvellePartie(true); if (!tactile) verrouiller(); };
 for (const id of ['recommencer', 'rejouer']) $(id).onclick = () => { nouvellePartie(true); if (!tactile) verrouiller(); };
-for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); $('perso-' + perso).focus(); };
+for (const id of ['changer', 'changer-2']) $(id).onclick = () => { nouvellePartie(false); };
 
 function garderReglages() { try { localStorage.setItem('reglages', JSON.stringify(reglages)); } catch { /* réglages non conservés */ } }
 function appliquerReglages() {
@@ -1635,7 +1641,7 @@ function nouvellePartie(jouer) {
   fautes = 0; journal = []; duree = finie = 0; bilanVu = false; tuto = null; touches.clear(); stick.x = stick.y = 0; doigts.clear();
   $('choix').replaceChildren(); dire(); for (const id of ['fautes', 'fond-carte', 'placement', 'erreur', 'replacer', 'armes', 'action', 'tirer', 'interpeller', 'viseur']) $(id).hidden = true; $('hud').classList.remove('controle'); majObjectifs();
   montrer(null); choisirRole(role); const t = performance.now() / 1000; bouger(1 / 60, t); deplier(!petitEcran());
-  if (jouer) commencer(mode); else { $('hud').hidden = $('coin').hidden = true; $('menu').hidden = false; delete document.body.dataset.etat; etapeMenu(1); }
+  if (jouer) commencer(mode); else { $('hud').hidden = $('coin').hidden = true; $('menu').hidden = false; delete document.body.dataset.etat; for (const e of ETAPES) faits.add(e); etapeMenu(4); }
 }
 
 /* ---------- Démarrage (la position est reprise si la page est republiée) ---------- */

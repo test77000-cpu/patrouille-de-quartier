@@ -79,8 +79,13 @@
 
 <main id="menu">
   <h1>Patrouille de quartier</h1>
-  <p id="version">Version 2.34</p>
+  <p id="version">Version 2.35</p>
   <p id="charge">Chargement…</p>
+  <nav id="recap" aria-label="Tes choix" hidden>
+    <button class="choisi" id="change-perso"><img alt=""><span><b></b><u aria-hidden="true">Changer</u></span></button>
+    <button class="choisi" id="change-role"><span><b></b><u aria-hidden="true">Changer</u></span></button>
+    <button class="choisi" id="change-scene"><span><b></b><u aria-hidden="true">Changer</u></span></button>
+  </nav>
   <section id="etape-1">
     <h2 id="perso-titre">1. Ton personnage</h2>
     <div id="choix-perso" role="group" aria-labelledby="perso-titre">
@@ -88,10 +93,8 @@
       <button class="portrait" id="perso-collegue_d" aria-label="Gendarme 2, homme aux cheveux noirs" aria-pressed="false" disabled><img alt=""><span>Gendarme 2</span></button>
       <button class="portrait" id="perso-collegue_g" aria-label="Gendarme 3, femme blonde" aria-pressed="false" disabled><img alt=""><span>Gendarme 3</span></button>
     </div>
-    <button class="discret" id="ouvrir-reglages" disabled>Réglages et touches</button>
   </section>
   <section id="etape-2" hidden>
-    <button class="discret" id="retour-perso" aria-label="Changer de personnage"><b aria-hidden="true">‹</b><span></span></button>
     <h2 id="role-titre">2. Ton rôle</h2>
     <div id="choix-role" role="group" aria-labelledby="role-titre">
       <button class="mode" id="role-chef" aria-pressed="true" disabled><strong>Chef de patrouille</strong><span>Tu poses les questions et tu donnes les ordres à l'appui.</span></button>
@@ -100,7 +103,6 @@
     </div>
   </section>
   <section id="etape-3" hidden>
-    <button class="discret" id="retour-role" aria-label="Changer de rôle"><b aria-hidden="true">‹</b><span></span></button>
     <h2 id="scene-titre">3. La scène</h2>
     <div id="choix-scene" role="group" aria-labelledby="scene-titre">
       <button class="mode" id="scene-controles" aria-pressed="true" disabled><strong>Contrôles</strong><span>Le CORG vous envoie contrôler la place de la Cité Soleil.</span></button>
@@ -109,7 +111,6 @@
     </div>
   </section>
   <section id="etape-4" hidden>
-    <button class="discret" id="retour" aria-label="Changer de scène"><b aria-hidden="true">‹</b><span>Contrôles</span></button>
     <h2 id="mode-titre">4. Le mode</h2>
     <div id="choix-mode" role="group" aria-labelledby="mode-titre">
       <button class="mode" id="facile" aria-pressed="true" disabled><strong>Mode facile</strong><span></span></button>
@@ -117,6 +118,7 @@
     </div>
     <button id="jouer">Jouer</button>
   </section>
+  <button class="discret" id="ouvrir-reglages" disabled>Réglages et touches</button>
 </main>
 
 <div class="ecran" id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-titre" hidden>
