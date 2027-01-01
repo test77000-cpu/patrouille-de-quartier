@@ -52,7 +52,7 @@ export function creerBrigade(scene) {
 
 /* ---------- 15 rue de la Paix ---------- */
 /** Cotes (en mètres, repère de l'immeuble) : x vers la droite quand on regarde la façade, z vers la rue. */
-export const COTES = { entree: -1.42 /* x de la porte d'entrée, dans l'axe de l'escalier */, etage: 3, bas: -2, haut: -6.5, porte: { x: 2.25, z: -3.4, l: 1 } };
+export const COTES = { entree: -1.42 /* x de la porte d'entrée, dans l'axe de l'escalier */, etage: 3, bas: -2, haut: -6.5, porte: { x: 2.25, z: -3.4, l: 1 }, sonnette: { x: 2.25, y: 4.45, z: -2.55 } };
 /** Hauteur du sol dans l'escalier. */
 export const pente = z => Math.min(1, Math.max(0, (COTES.bas - z) / (COTES.bas - COTES.haut))) * COTES.etage;
 /** Zones où l'on marche (déjà réduites de la largeur d'un corps) ; y : hauteur du sol, ou fonction de z. */
@@ -118,12 +118,17 @@ export function creerRue(scene) {
   pave(porte, battant, -.03, .03, .01, 2.09, 0, P.l); for (const [b, h] of [[.3, .75], [1.2, 1.85]]) pave(porte, battant, -.045, .045, b, h, .17, .83); for (const s of [-1, 1]) poser(porte, new THREE.SphereGeometry(.038, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), s * .08, 1.02, .9, false);
   const cadre = []; for (const [a, b, c, d] of [[z0 - .1, z0, 3, 5.2], [z1, z1 + .1, 3, 5.2], [z0 - .1, z1 + .1, 5.1, 5.2]]) cadre.push(pave(g, vif, 2.2, 2.26, c, d, a, b, false));
   const anneau = poser(g, new THREE.RingGeometry(.42, .56, 40), new THREE.MeshBasicMaterial({ color: '#ffd23e', side: THREE.DoubleSide }), 1.5, 3.02, P.z + .95, false); anneau.rotation.x = -Math.PI / 2;
+  // La sonnette, à droite de la porte : platine, bouton et étiquette ; le bouton s'éclaire quand on appuie
+  const S = COTES.sonnette, bouton = std('#f6f1e4', { roughness: .4, emissive: '#ffb400', emissiveIntensity: .25 });
+  pave(g, std('#3a4350', { roughness: .4, metalness: .6 }), S.x - .018, S.x + .01, S.y - .1, S.y + .07, S.z - .05, S.z + .05, false); { const c = poser(g, new THREE.CylinderGeometry(.034, .034, .012, 28), std('#d9b45a', { roughness: .3, metalness: .7 }), S.x - .022, S.y, S.z, false); c.rotation.z = Math.PI / 2; const d = poser(g, new THREE.CylinderGeometry(.025, .025, .016, 28), bouton, S.x - .03, S.y, S.z, false); d.rotation.z = Math.PI / 2; } pave(g, std('#ffffff'), S.x - .021, S.x, S.y - .085, S.y - .055, S.z - .036, S.z + .036, false);
   const sobre = bandeau;
   /** Surbrillance : k de 0 (éteinte) à 1. */
   const surligner = k => { battant.emissiveIntensity = .28 * k; vif.emissiveIntensity = .4 + 1.1 * k; anneau.visible = k > 0; for (const c of cadre) c.material = k > 0 ? vif : sobre; };
   /** Même surbrillance pour l'entrée de la chambre. */
   const chambre = k => { if (k > 0) vif.emissiveIntensity = .4 + 1.1 * k; for (const c of seuil) c.material = k > 0 ? vif : bandeau; };
-  return { g, blocs, porte, surligner, chambre, porteChambre };
+  /** Bouton de la sonnette éclairé (1) ou non (0). */
+  const sonner = k => { bouton.emissiveIntensity = .25 + 1.6 * k; };
+  return { g, blocs, porte, sonner, surligner, chambre, porteChambre };
 }
 
 /* ---------- Le lotissement : la maison cambriolée, celle du voisin et la caméra d'en face ---------- */

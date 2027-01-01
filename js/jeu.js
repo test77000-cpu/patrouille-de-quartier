@@ -198,7 +198,7 @@ $('jouer').onclick = () => { commencer(mode); if (!tactile) verrouiller(); };
 /** Scène jouée en premier : 'controles' (place de la Cité Soleil), 'vif' (15 rue de la Paix) ou 'cambriolage' (8 rue des Lilas). */
 const SCENES = ['controles', 'vif', 'cambriolage']; let scenario = 'controles';
 function choisirScene(s) { scenario = SCENES.includes(s) ? s : 'controles'; for (const n of SCENES) $('scene-' + n).setAttribute('aria-pressed', n === scenario); try { localStorage.setItem('scene', scenario); } catch { /* choix non conservé */ } }
-/* Accueil : 1 = le personnage, 2 = le rôle, 3 = la scène, 4 = le mode (pour les contrôles) et Jouer.
+/* Accueil : 1 = le personnage, 2 = le rôle, 3 = la scène, 4 = le mode (pour les contrôles) et Démarrer.
    Ce qui est choisi reste affiché en haut ; on touche une vignette pour changer, puis on revient où l'on en était. */
 const ETAPES = ['perso', 'role', 'scene'], faits = new Set(), ROLE_COURT = { chef: 'Chef de patrouille', appui: 'Appui', couverture: 'Couverture' };
 function etapeMenu(n) {
@@ -208,7 +208,7 @@ function etapeMenu(n) {
   $('change-perso').firstElementChild.src = $('perso-' + perso).firstElementChild.src; const avecMode = scenario === 'controles'; $('choix-mode').hidden = !avecMode; $('mode-titre').textContent = avecMode ? '4. Le mode' : 'Tout est prêt';
   (n === 4 ? $('jouer') : $(ETAPES[n - 1] + '-' + [perso, role, scenario][n - 1])).focus();
 }
-/** Un choix est fait : on passe au premier qui manque encore, ou au bouton Jouer. */
+/** Un choix est fait : on passe au premier qui manque encore, ou au bouton Démarrer. */
 function choixFait(e) { faits.add(e); const i = ETAPES.findIndex(k => !faits.has(k)); etapeMenu(i < 0 ? 4 : i + 1); }
 ETAPES.forEach((e, i) => { $('change-' + e).onclick = () => etapeMenu(i + 1); });
 for (const n of SCENES) $('scene-' + n).onclick = () => { choisirScene(n); choixFait('scene'); };
@@ -273,7 +273,7 @@ const mission = creerMission({
   places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }), etat: e => { etat = e; }, taire: () => { passer?.(); dire(); },
   prise: () => gens.find(h => h.statut === 'assis'), libererPrise: () => { for (const h of gens) if (h.statut === 'assis') { h.statut = 'parti'; h.m.visible = false; if (h.fers) h.fers.visible = false; } },
   portrait: m => { const p = portrait(m); taille(); return p; }, petite: () => petites.identite, montrerCarte: (carte, photo) => suite(new Promise(r => { if (document.pointerLockElement) document.exitPointerLock(); dire(); carteRendue = r; afficherCarte('identite', carte, photo); })),
-  sonToc: () => { for (const t of [0, .3, .6]) { bruit(.07, 190, 2.2, .3 + t); bruit(.03, 900, .5, .3 + t); } }, sonPorte: () => { bruit(.05, 1500, .5); bruit(.3, 320, .35, .08); },
+  sonSonnette, sonPorte: () => { bruit(.05, 1500, .5); bruit(.3, 320, .35, .08); },
   /** Commandes du joueur, et cap qui sert de repère. */
   entree: dt => {
     const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0; let x = k('KeyD') - k('KeyA') + stick.x, y = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp') + stick.y; const f = (k('ArrowLeft') - k('ArrowRight')) * 2.2 * dt; if (f) { lacet = angle(lacet + f); refCap = angle(refCap + f); derriere = null; regardLibre = performance.now(); }
@@ -595,6 +595,11 @@ function toucher(h, p, taser) {
     if (note > place) { place = note; h.chute = a + e; }
   }
   Object.assign(h, { statut: 'sol', sol: 0, tChute: 0, menotte: 0 }); h.m.rotation.order = 'YXZ'; sonTaser();
+}
+/** Ding, dong. */
+function sonSonnette(debut = 0) {
+  if (!audio || !sonActif) return;
+  [[659, 0], [523, .45]].forEach(([f, d]) => { for (const [h, v] of [[1, .22], [2.01, .07], [3, .03]]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + debut + d; o.frequency.value = f * h; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + 1.1); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 1.15); } });
 }
 function bruit(duree, freq, volume, debut = 0) {
   if (!audio || !sonActif) return; const n = Math.ceil(audio.sampleRate * duree), b = audio.createBuffer(1, n, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
