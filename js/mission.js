@@ -8,18 +8,22 @@ const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), amorti = (a, b, v, dt) 
 const VOILE = .35, PORTE = COTES.porte, SEUIL = { x: 1.3, z: PORTE.z }, FILE = 1.05;
 const MARI = { peau: '#dfae8a', cheveux: '#2a201b', haut: '#7a2f38', bas: '#3d5a80', chaussures: '#f2f2f2', detail: '#2a1a1c', coiffure: 'courts', modele: 'mari' };
 
+const EPOUSE = { peau: '#eac0a0', cheveux: '#33231a', haut: '#8b6f9c', bas: '#3d4a63', chaussures: '#2b2b2b', detail: '#5d4a6b', coiffure: 'longs', modele: 'epouse' };
+
 /** o : ce que la mission emprunte au jeu (voir jeu.js). */
 /** Réponse du chef à l'homme qui demande quelle loi autorise à entrer. */
 const LOI = "Le flagrant délit, article 53 du code de procédure pénale. Des voisins viennent d'entendre une femme crier : des violences sont peut-être en cours. On entre.";
 export function creerMission(o) {
   const { scene, camera, patrouille, animer, voile } = o, rue = creerRue(scene); creerBrigade(scene);
   const mari = creerHabitant(MARI); mari.visible = false; rue.g.add(mari);
+  const femme = creerHabitant(EPOUSE), BLESSEE = { x: 4.42, z: -7.85 }; femme.visible = false; rue.g.add(femme); // assise par terre contre le lit
   const M = { actif: false, phase: '', faite: false, p: new THREE.Vector3() }, attentes = [], V = new THREE.Vector3();
-  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, toque = 0, entre = false, hote = null, bilan = '';
+  let eux = [], prise = null, essai = 0, t0 = 0, fondu = 0, noir = 0, plan = null, trace = [], ouverture = 0, ouvre = 0, vitesse = 0, vx = 0, vz = 0, capVue = 0, dedans = false, toque = 0, entre = false, hote = null, aVoir = false, ordre = null, menottes = null, geste = 0, battant = 0, pousse = false, baisse = 0, bilan = '';
   let mot = null; // consigne pendant les scènes
   rue.surligner(0);
 
   /* ---------- Enchaînement : une étape abandonnée ne reprend jamais ---------- */
+  const libererAppartement = () => { hote = ordre = null; aVoir = pousse = false; geste = battant = baisse = 0; rue.porteChambre.rotation.y = 0; menottes?.removeFromParent(); menottes = null; femme.visible = false; rue.chambre(0); for (const e of eux) e.vise = e.garde = null; };
   const garder = p => { const e = essai; return p.then(v => e === essai ? v : new Promise(() => {})); };
   const jusqua = f => garder(new Promise(r => attentes.push([f, r])));
   const dit = (qui, texte) => garder(o.replique(qui, texte));
@@ -40,7 +44,7 @@ export function creerMission(o) {
   M.appeler = () => { preparer(); cinema(true); M.phase = 'appel'; mot = 'Appel du CORG.'; plan = 'appel'; noir = 1; embarquer(false); patrouille.conduire([[BRIGADE.x + 9, BRIGADE.z + 7.7], [BRIGADE.x + 1.6, BRIGADE.z + 7.7]], 10); patrouille.arriver(); M.p.set(BRIGADE.x, 0, BRIGADE.z + 6); garder(o.pause(.7)).then(appel); };
   function preparer() {
     essai++; attentes.length = 0; M.actif = true; M.faite = true; bilan = ''; t0 = 0; vitesse = vx = vz = 0; dedans = false; ouverture = ouvre = toque = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0);
-    eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); prise = o.prise(); M.fini = entre = false; hote = null;
+    eux = o.places().map((q, i) => ({ m: q.m, siege: SIEGES[i], joue: q.m === o.moi() })); libererAppartement(); prise = o.prise(); M.fini = entre = false;
     o.libererPrise(); if (prise) prise.vers = null; // à partir d'ici, c'est la mission qui l'anime
   }
   async function brigade() {
@@ -86,7 +90,7 @@ export function creerMission(o) {
   M.reprendre = () => { preparer(); patrouille.conduire(STOP, 11, true); patrouille.arriver(); controler(); };
 
   /* ---------- 3. La porte ---------- */
-  M.peutToquer = () => M.phase === 'libre' && !M.fini && M.p.y > 2.6 && Math.hypot(M.p.x - RUE.x - 1.45, M.p.z - PORTE.z) < 1.7;
+  M.peutToquer = () => M.phase === 'libre' && !M.fini && !entre && M.p.y > 2.6 && Math.hypot(M.p.x - RUE.x - 1.45, M.p.z - PORTE.z) < 1.7;
   M.toquer = async () => {
     if (!M.peutToquer()) return; M.phase = 'porte'; mot = 'Vous toquez à la porte.'; o.dire(); o.orienter(0); rue.surligner(0); plan = 'palier'; vitesse = 0;
     [[SEUIL.x, SEUIL.z], [.75, PORTE.z + 1.35], [.75, PORTE.z - 1.35]].forEach(([x, z], i) => { const e = eux[i]; e.vers = [...(e.y < 2.6 ? [[RX(-1.4), -7]] : []), ...(e.y < 2.6 || e.x < RX(-.3) ? [[RX(.2), -7]] : []), [RX(x), z]]; }); // ceux qui montent encore finissent l'escalier
@@ -105,18 +109,43 @@ export function creerMission(o) {
     // L'homme s'écarte ; le chef entre, puis l'appui, puis la couverture
     hote = { x: mari.position.x, z: mari.position.z, cap: mari.rotation.y, v: 0, vers: [[3.05, -2.05]] };
     [[4.5, -3.5], [3.75, -4.5], [4.1, -2.45]].forEach(([x, z], i) => { const e = eux[i]; e.attente = [.7, 3, 1.7][i]; e.vers = [...(i ? [[RX(1.55), PORTE.z]] : []), [RX(3.4), PORTE.z], [RX(x), z]]; });
-    await jusqua(() => t0 > 2.6); plan = 'appart'; await jusqua(() => eux.every(e => !e.vers.length) || t0 > 12); await garder(o.pause(1.4));
-    bilan = "Le chef a cité le flagrant délit (article 53 du code de procédure pénale) et la patrouille est entrée dans l'appartement. À suivre…"; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); o.bilan();
+    await jusqua(() => t0 > 2.6); plan = 'appart'; await jusqua(() => eux.every(e => !e.vers.length) || t0 > 12); await garder(o.pause(.6));
+    femme.visible = true; for (const e of [eux[1], eux[2]]) { e.garde = true; e.vise = hote; } await dit('Vous', "Appui, couverture, restez avec lui. Je vérifie les autres pièces."); o.dire();
+    if (eux[0].joue) { aVoir = true; o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); return; }
+    eux[0].vers = [[RX(4.4), -4.9], [RX(4.4), -6], [RX(4.3), -6.6]]; eux[0].vise = BLESSEE; await garder(o.pause(1.6)); decouvrir();
   };
-  M.agir = () => { if (document.body.classList.contains('cine')) return false; if (M.peutToquer()) { M.toquer(); return true; } return false; };
+
+  /* ---------- 4. La chambre, puis l'interpellation ---------- */
+  /** Attend que le joueur donne l'ordre, ou l'exécute (touche E ou bouton). */
+  const attendre = (bouton, consigne) => { o.dire(); o.etat('mission'); M.phase = 'ordre'; mot = consigne; return garder(new Promise(r => { ordre = { bouton, r }; })).then(() => { ordre = null; M.phase = 'porte'; }); };
+  async function decouvrir() {
+    const chef = eux[0], appui = eux[2], MOI = appui.joue ? 'Moi' : 'Gendarme en appui';
+    aVoir = false; rue.chambre(0); M.phase = 'porte'; mot = 'Une femme est blessée dans la chambre.'; plan = 'chambre'; vitesse = 0; o.orienter(0);
+    if (chef.joue) { chef.vers = [[RX(4.3), -6.6]]; chef.vise = BLESSEE; } const d = t0; await jusqua(() => !chef.vers.length || t0 - d > 9);
+    await dit('Femme', "Il m'a frappée… J'ai très mal au bras."); await dit('Vous', "Ne bougez pas, madame, on s'occupe de vous.");
+    if (chef.joue) await attendre("Ordre à l'appui : interpeller l'homme", "Donne à l'appui l'ordre d'interpeller l'homme.");
+    await dit('Vous', 'Appui, interpelle cet homme !'); plan = 'arrestation'; o.dire();
+    if (appui.joue) await attendre("Interpeller l'homme", "Le chef te l'ordonne : interpelle l'homme."); mot = appui.joue ? "Tu interpelles l'homme." : "L'appui interpelle l'homme.";
+    await dit(MOI, 'Monsieur, vous êtes interpellé. Mettez les mains dans le dos.'); o.dire();
+    { const X = RX(hote.x), a = Math.atan2(X - appui.x, hote.z - appui.z); hote.dos = a; appui.vers = [[X - Math.sin(a) * .6, hote.z - Math.cos(a) * .6]]; } const f = t0; await jusqua(() => !appui.vers.length || t0 - f > 4);
+    geste = .001; await jusqua(() => geste >= 1); menottes = o.menottes(); scene.add(menottes); await garder(o.pause(.9));
+    await dit(MOI, "Menottes passées."); plan = 'chambre'; mot = 'Le chef demande les secours.'; o.sonRadio();
+    await dit('Vous', "CORG de patrouille : une femme blessée et un homme interpellé au 15 rue de la Paix. Demandons les secours.");
+    await dit(o.CORG, 'Reçu patrouille. Les secours sont en route.'); o.dire();
+    bilan = "Entrée en flagrant délit (article 53 du code de procédure pénale). Femme blessée trouvée dans la chambre, secours demandés. Homme interpellé par l'appui, sur ordre du chef."; M.fini = true; o.etat('mission'); M.phase = 'libre'; plan = null; for (const e of eux) e.garde = !e.joue; reprendreFile(); o.bilan();
+  }
+  /** Texte du bouton d'action, s'il y a quelque chose à faire ici. */
+  M.action = () => ordre ? ordre.bouton : M.peutToquer() ? 'Toquer à la porte' : '';
+  M.agir = () => { if (document.body.classList.contains('cine')) return false; if (ordre) { ordre.r(); return true; } if (M.peutToquer()) { M.toquer(); return true; } return false; };
   M.ligneBilan = () => bilan && { lieu: '15 rue de la Paix', texte: bilan };
   M.etape = () => { // où aller maintenant
     if (M.phase !== 'libre' || M.fini) return null; const x = M.p.x - RUE.x, { y, z } = M.p;
+    if (aVoir && y > 2.6 && x > 2.5) return { x: RX(4.4), z: -5.9, nom: 'Chambre' };
     if (y > 2.6) return { x: RX(1.45), z: PORTE.z, nom: 'Porte du premier étage' }; if (y > .15) return { x: RX(-1.4), z: -6.9, nom: 'Premier étage' };
     return z > -.6 ? { x: RX(0), z: -1, nom: 'Entrée du 15' } : { x: RX(-1.4), z: x > -.95 && z < -1.9 ? -1.2 : -1.9, nom: 'Escalier' };
   };
   M.consigne = () => {
-    if (mot && M.phase !== 'libre') return mot; if (M.phase !== 'libre') return ''; if (M.fini) return 'Intervention à suivre.'; if (M.peutToquer()) return 'Toque à la porte.';
+    if (mot && M.phase !== 'libre') return mot; if (M.phase !== 'libre') return ''; if (M.fini) return 'Intervention terminée.'; if (aVoir) return 'Va voir dans la chambre.'; if (M.peutToquer()) return 'Toque à la porte.';
     const { y, z } = M.p; return y > 2.6 ? 'Approche-toi de la porte en surbrillance.' : z > -.6 && y < .15 ? 'Entre au 15 rue de la Paix.' : "Monte au premier étage par l'escalier.";
   };
 
@@ -129,7 +158,7 @@ export function creerMission(o) {
     for (const q of ZONES) if ((!q.appart || entre) && X >= q.x0 && X <= q.x1 && z >= q.z0 && z <= q.z1) { const h = hauteur(q, z); if (Math.abs(h - y) < .4 && (r === null || Math.abs(h - y) < Math.abs(r - y))) r = h; } return r;
   }
   function pas(p, dx, dz) { for (const [a, b] of [[dx, dz], [dx, 0], [0, dz]]) { if (!a && !b) continue; const h = solA(p.x + a, p.z + b, p.y); if (h !== null) { p.x += a; p.z += b; p.y = h; return true; } } return false; }
-  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, 3, e.z); trace = [{ x: e.x, y: 3, z: e.z, d: 0 }]; o.orienter(angle(e.cap - Math.PI)); for (const q of eux) { q.fige = true; q.file = false; q.s = 0; } }; // les collègues restent en place jusqu'à ce que le joueur s'éloigne
+  const reprendreFile = () => { const e = eux.find(q => q.joue); M.p.set(e.x, 3, e.z); trace = [{ x: e.x, y: 3, z: e.z, d: 0 }]; o.orienter(angle(e.cap - Math.PI), baisse); baisse = 0; for (const q of eux) { q.fige = true; q.file = false; q.s = 0; } }; // les collègues restent en place jusqu'à ce que le joueur s'éloigne
   function marcher(e, x, z, v, dt) { const dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz), but = Math.min(v, d * 3.5); e.v = amorti(e.v ?? 0, but, 8, dt); const l = Math.min(d, e.v * dt); if (d > 1e-4) { e.x += dx / d * l; e.z += dz / d * l; } if (d > .12) e.cap += angle(Math.atan2(dx, dz) - e.cap) * (1 - Math.exp(-8 * dt)); return d - l; }
   const montrer = (e, dt, t) => { e.m.position.set(e.x, e.y + .03, e.z); e.m.rotation.y = e.cap; animer(e.m, e.v < .12 ? 0 : e.v, dt, t); };
 
@@ -144,7 +173,8 @@ export function creerMission(o) {
     let rang = 0;
     for (const q of eux) {
       if (q.joue) continue; rang++; const cote = rang === 1 ? 1 : -1;
-      if (q.fige) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (Math.hypot(M.p.x - trace[0].x, M.p.z - trace[0].z) > 1.4) q.fige = false; }
+      if (q.garde) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (q.vise) q.cap += angle(Math.atan2(RX(q.vise.x) - q.x, q.vise.z - q.z) - q.cap) * (1 - Math.exp(-6 * dt)); }
+      else if (q.fige) { q.v = amorti(q.v ?? 0, 0, 8, dt); if (Math.hypot(M.p.x - trace[0].x, M.p.z - trace[0].z) > 1.4) q.fige = false; }
       else if (trace.length) {
         if (!q.file) { if (marcher(q, trace[0].x, trace[0].z, 2.4, dt) < .25) { q.file = true; q.s = trace[0].d; } }
         else {
@@ -166,17 +196,29 @@ export function creerMission(o) {
       const u = prise.m.userData.os; prise.m.position.set(prise.x, .03, prise.z); prise.m.rotation.set(0, prise.capM, 0); animer(prise.m, prise.v, dt, t); menotter(prise.m); u.tete.rotation.set(.2, 0, 0);
     }
     if (M.phase === 'depot' || M.phase === 'sortie') for (const e of eux) { if (e.vers.length) { if (marcher(e, ...e.vers[0], 1.4, dt) < .2) e.vers.shift(); } else e.v = amorti(e.v, 0, 8, dt); montrer(e, dt, t); }
-    if (M.phase === 'porte') eux.forEach((e, i) => {
+    if (M.phase === 'porte' || M.phase === 'ordre') eux.forEach((e, i) => {
       if (entre && (e.attente -= dt) > 0) e.v = amorti(e.v, 0, 8, dt);
-      else if (e.vers.length) { if (marcher(e, ...e.vers[0], entre ? 1.35 : 1.8, dt) < (e.vers.length > 1 ? .2 : .06)) e.vers.shift(); } else { e.v = amorti(e.v, 0, 8, dt); e.cap += angle((entre ? i === 1 ? Math.PI / 2 : Math.atan2(RX(hote.x) - e.x, hote.z - e.z) : i ? Math.atan2(RX(2.9) - e.x, PORTE.z - e.z) : Math.PI / 2) - e.cap) * (1 - Math.exp(-7 * dt)); }
+      else if (e.vers.length) { if (marcher(e, ...e.vers[0], entre ? 1.35 : 1.8, dt) < (e.vers.length > 1 ? .2 : .06)) e.vers.shift(); } else { e.v = amorti(e.v, 0, 8, dt); e.cap += angle((e.vise ? Math.atan2(RX(e.vise.x) - e.x, e.vise.z - e.z) : entre ? i === 1 ? Math.PI / 2 : Math.atan2(RX(hote.x) - e.x, hote.z - e.z) : i ? Math.atan2(RX(2.9) - e.x, PORTE.z - e.z) : Math.PI / 2) - e.cap) * (1 - Math.exp(-7 * dt)); }
       { const h = solA(e.x, e.z, e.y); e.y = amorti(e.y, h ?? 3, 12, dt); } montrer(e, dt, t);
+      if (i === 2 && geste > 0) { const u = e.m.userData.os, k = Math.min(1, geste * 2); for (const [n, c] of [['G', 1], ['D', -1]]) { u['bras' + n].rotation.set(-.55 * k, 0, -c * .12 * k); u['coude' + n].rotation.set(-.6 * k, 0, 0); } }
       if (!i && toque > 0) { const u = e.m.userData.os, k = Math.min(1, (1.5 - toque) * 5, toque * 4); u.brasD.rotation.x = -1.35 * k; u.brasD.rotation.z = -.05; u.coudeD.rotation.x = -.75 * k - Math.max(0, Math.sin((1.5 - toque) * 17)) * .28 * k; }
     });
     toque = Math.max(0, toque - dt); if (M.phase === 'libre') libre(dt, t);
     ouverture = amorti(ouverture, ouvre, 4, dt); if (!ouvre && ouverture < .03) { ouverture = 0; mari.visible = false; } rue.porte.rotation.y = ouverture * 1.45;
-    if (hote) { if (hote.vers.length) { if (marcher(hote, ...hote.vers[0], 1, dt) < .06) hote.vers.shift(); } else { hote.v = amorti(hote.v, 0, 8, dt); const c = eux[0]; if (c) hote.cap += angle(Math.atan2(c.x - RX(hote.x), c.z - hote.z) - hote.cap) * (1 - Math.exp(-4 * dt)); } mari.position.set(hote.x, 3.02, hote.z); mari.rotation.y = hote.cap; }
+    if (hote) { if (hote.vers.length) { if (marcher(hote, ...hote.vers[0], 1, dt) < .06) hote.vers.shift(); } else { hote.v = amorti(hote.v, 0, 8, dt); const c = eux[eux[2]?.garde ? 2 : 0]; if (c) hote.cap += angle((hote.dos ?? Math.atan2(c.x - RX(hote.x), c.z - hote.z)) - hote.cap) * (1 - Math.exp(-4 * dt)); } mari.position.set(hote.x, 3.02, hote.z); mari.rotation.y = hote.cap; }
     if (mari.visible) { animer(mari, hote && hote.v > .12 ? hote.v : 0, dt, t); const u = mari.userData.os; u.tete.rotation.y = M.phase === 'porte' ? Math.sin(t * 1.1) * .08 : 0; u.brasG.rotation.z = .1; u.brasD.rotation.z = -.1; }
-    if (M.phase === 'libre' && !M.fini) rue.surligner(.55 + .45 * Math.sin(t * 4));
+    if (!pousse && entre && eux.length && Math.hypot(eux[0].x - RX(4.4), eux[0].z + 5.45) < 1) { pousse = true; o.sonPorte(); }
+    if (pousse && battant < 1) { battant = Math.min(1, battant + dt / .7); rue.porteChambre.rotation.y = -1.5 * battant * (2 - battant); }
+    if (geste > 0) { // les bras passent dans le dos, puis les menottes relient les poignets
+      geste = Math.min(1, geste + dt / 1.1); const u = mari.userData.os, k = geste * geste * (3 - 2 * geste); for (const [n, c] of [['G', 1], ['D', -1]]) { u['bras' + n].rotation.set(.64 * k, 0, c * (.1 + .43 * k)); u['coude' + n].rotation.set(-.45 * k, 0, -c * 1.38 * k); } u.tete.rotation.set(.2 * k, 0, 0);
+      if (menottes) { mari.updateWorldMatrix(true, true); u.mainG.getWorldPosition(V); u.mainD.getWorldPosition(A); menottes.position.copy(V).add(A).multiplyScalar(.5); menottes.quaternion.copy(mari.quaternion); }
+    }
+    if (femme.visible) { // assise, elle se tient le bras
+      const u = femme.userData.os; femme.userData.assis = true; animer(femme, 0, dt, t); femme.position.set(BLESSEE.x, 3.13 - (femme.userData.hanche ?? .9), BLESSEE.z); femme.rotation.y = -Math.PI / 2; u.corps.rotation.x = .1 + Math.sin(t * 1.6) * .015;
+      u.jambeG.rotation.set(-1.5, 0, .1); u.genouG.rotation.x = .12; u.jambeD.rotation.set(-2.05, 0, -.05); u.genouD.rotation.x = 1.25; u.brasG.rotation.set(-.3, 0, .05); u.coudeG.rotation.set(-1.25, 0, -.5); u.brasD.rotation.set(-.55, 0, .2); u.coudeD.rotation.set(-1.45, 0, .75); u.tete.rotation.set(.12, M.phase === 'libre' ? -.5 : -.75, 0);
+    }
+    if (aVoir && M.phase === 'libre') { rue.chambre(.55 + .45 * Math.sin(t * 4)); if (M.p.y > 2.6 && M.p.z < -5.95 && M.p.x > RX(2.6)) decouvrir(); }
+    if (M.phase === 'libre' && !M.fini && !entre) rue.surligner(.55 + .45 * Math.sin(t * 4));
     for (const a of [...attentes]) if (a[0]()) { const i = attentes.indexOf(a); if (i >= 0) attentes.splice(i, 1); a[1](); }
   };
 
@@ -195,7 +237,7 @@ export function creerMission(o) {
     if (plan && un && e?.assis) { capVue = Math.abs(angle(P.cap - capVue)) > 1 ? P.cap : angle(capVue + angle(P.cap - capVue) * (1 - Math.exp(-6 * dt))); e.m.visible = false; const s = Math.sin(P.cap), c = Math.cos(P.cap), l = e.siege.x, z = e.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, capVue + Math.PI + r.lacet, 0, 'YXZ'); return; }
     if (plan && un && e) { // scène vue par les yeux du joueur
       const base = M.phase === 'porte' && !entre ? Math.atan2(e.x - RX(2.9), e.z - PORTE.z) : e.cap - Math.PI; capVue = Math.abs(angle(base - capVue)) > 1.6 ? base : angle(capVue + angle(base - capVue) * (1 - Math.exp(-6 * dt)));
-      camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, capVue + r.lacet, 0, 'YXZ'); e.m.visible = false; return;
+      baisse = amorti(baisse, e.vise === BLESSEE ? .5 : 0, 4, dt); camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage - baisse, capVue + r.lacet, 0, 'YXZ'); e.m.visible = false; return;
     }
     if (plan === 'brigade') return vise(BRIGADE.x - 8, 2.3, BRIGADE.z + (etroit ? 14.6 : 12.4), P.x - 1, 1.5, P.z - 1.5);
     if (plan === 'depot') return vise(BRIGADE.x - (etroit ? 4.6 : 5.4), 2.5, BRIGADE.z + 9.6 - Math.min(1, t0 * .02), BRIGADE.x + 1.1, 1.45, BRIGADE.z + 2.4);
@@ -204,6 +246,8 @@ export function creerMission(o) {
     if (plan === 'sortie') return vise(RX(etroit ? -6.2 : -5), 2.1, 2.2, RX(1.9), 1.15, 6);
     if (plan === 'palier') return vise(RX(-1.75), 5.35, PORTE.z - (etroit ? .4 : .9), RX(1.7), 4.15, PORTE.z);
     if (plan === 'appart') return vise(RX(5.2), etroit ? 5.3 : 5.05, -1.62, RX(etroit ? 3.3 : 3.45), etroit ? 3.9 : 4.05, etroit ? -2.5 : -3.5);
+    if (plan === 'chambre') return vise(RX(etroit ? 2.75 : 2.7), 4.85, etroit ? -5.75 : -5.85, RX(etroit ? 4.3 : 4.2), 3.95, etroit ? -7.15 : -7.1);
+    if (plan === 'arrestation') return vise(RX(5.1), 4.95, etroit ? -3.6 : -3.9, RX(3.35), 4.15, -2.2);
     if (plan === 'face') return vise(RX(etroit ? .15 : .42), 4.78, PORTE.z + .72, RX(3), etroit ? 4.2 : 4.32, PORTE.z - .02);
     const s = Math.sin(r.lacet), c = Math.cos(r.lacet);
     if (un) { camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, r.lacet, 0, 'YXZ'); e.m.visible = false; }
@@ -216,6 +260,6 @@ export function creerMission(o) {
     for (const q of eux) if (!q.joue) { V.set(q.x, q.y + 1.4, q.z).sub(camera.position); const loin = Math.hypot(V.x, V.z), av = -V.x * s - V.z * c, l = Math.abs(V.x * c - V.z * s), moi = Math.hypot(e.x - camera.position.x, e.z - camera.position.z); if (Math.abs(q.y - e.y) < 2 && (loin < .75 || !un && av > 0 && av < moi - .2 && l < .55)) q.m.visible = false; } // un collègue ne bouche jamais la vue
   };
   /** Tout est rangé : le quartier retrouve ses gendarmes. */
-  M.ranger = () => { essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } eux = []; prise = null; hote = null; entre = false; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
+  M.ranger = () => { essai++; attentes.length = 0; for (const e of eux) { if (e.assis) lever(e.m, scene); e.m.visible = true; } libererAppartement(); eux = []; prise = null; entre = false; M.actif = M.faite = M.fini = false; M.phase = ''; plan = null; fondu = noir = 0; voile.style.opacity = 0; cinema(false); ouverture = ouvre = 0; mari.visible = false; rue.porte.rotation.y = 0; rue.surligner(0); bilan = ''; };
   return M;
 }

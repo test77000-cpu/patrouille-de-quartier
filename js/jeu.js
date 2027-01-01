@@ -230,7 +230,7 @@ function arriver(naturel) {
 }
 const mission = creerMission({
   scene, camera, patrouille, animer, voile: $('voile'), passer: $('passer-trajet'), MARCHE, sonRadio,
-  replique: (...a) => replique(...a), dire: (...a) => dire(...a), get CORG() { return CORG; }, pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
+  replique: (...a) => replique(...a), dire: (...a) => dire(...a), get CORG() { return CORG; }, menottes: () => { for (const d of [0, .07, .14, .4, .47]) bruit(.03, 4200, .7, d); return creerEquipement('menottes'); }, pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
   places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }), etat: e => { etat = e; }, taire: () => { passer?.(); dire(); },
   prise: () => gens.find(h => h.statut === 'assis'), libererPrise: () => { for (const h of gens) if (h.statut === 'assis') { h.statut = 'parti'; h.m.visible = false; if (h.fers) h.fers.visible = false; } },
   sonToc: () => { for (const t of [0, .3, .6]) { bruit(.07, 190, 2.2, .3 + t); bruit(.03, 900, .5, .3 + t); } }, sonPorte: () => { bruit(.05, 1500, .5); bruit(.3, 320, .35, .08); },
@@ -241,7 +241,7 @@ const mission = creerMission({
     if (derriere !== null && !premiere && performance.now() - regardLibre > 1200) { const m = ((stick.x || stick.y) && !demiTour ? .9 : 9) * dt; lacet = angle(lacet + Math.max(-m, Math.min(m, angle(derriere - lacet) * (1 - Math.exp(-2.6 * dt))))); tangage += (.08 - tangage) * (1 - Math.exp(-2.4 * dt)); }
     return { x, y, n, repere };
   },
-  derriere: c => { derriere = c; }, orienter: c => { if (c !== null) lacet = refCap = c; else lacet = refCap = -Math.PI / 2; refTouche = ''; derriere = null; tangage = premiere ? 0 : .08; stick.x = stick.y = 0; touches.clear(); },
+  derriere: c => { derriere = c; }, orienter: (c, baisse = 0) => { if (c !== null) lacet = refCap = c; else lacet = refCap = -Math.PI / 2; refTouche = ''; derriere = null; tangage = premiere ? baisse : .08; stick.x = stick.y = 0; touches.clear(); },
   bilan: () => { faireBilan(); montrer('bilan'); },
 });
 /** Un appel radio : souffle court puis bip. */
@@ -1436,7 +1436,7 @@ function flecher() {
   $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${nom} : ${Math.round(d)} m`;
 }
 function flecherMission() {
-  const b = mission.etape(), P = mission.p, q = mission.peutToquer(); $('fleche').hidden = !b || q || etat !== 'mission'; $('action').hidden = !q || etat !== 'mission'; $('interpeller').hidden = true; if (q) $('action').lastElementChild.textContent = 'Toquer à la porte'; if (!b) return;
+  const b = mission.etape(), P = mission.p, q = mission.action(); $('fleche').hidden = !b || q || etat !== 'mission'; $('action').hidden = !q || etat !== 'mission'; $('interpeller').hidden = true; if (q) $('action').lastElementChild.textContent = q; if (!b) return;
   tourFleche += angle(lacet - Math.atan2(P.x - b.x, P.z - b.z) - tourFleche); $('fleche').querySelector('svg').style.transform = `rotate(${tourFleche}rad)`; $('fleche').lastElementChild.textContent = `${b.nom} : ${Math.max(1, Math.round(Math.hypot(b.x - P.x, b.z - P.z)))} m`;
 }
 function afficher() {

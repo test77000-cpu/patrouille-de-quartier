@@ -57,7 +57,8 @@ export const ZONES = [
   { x0: -1.85, x1: 1.85, z0: -1.85, z1: -.55, y: 0 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.55, y: 0 }, // hall
   { x0: -1.8, x1: -1.02, z0: -6.95, z1: -1.7, y: pente }, // escalier
   { x0: -1.85, x1: 1.85, z0: -9, z1: -6.85, y: 3 }, { x0: -.2, x1: 1.85, z0: -9, z1: -.6, y: 3 }, // palier et couloir du premier étage
-  { x0: 1.7, x1: 2.8, z0: -3.62, z1: -3.18, y: 3, appart: true }, { x0: 2.7, x1: 4.8, z0: -3.62, z1: -1.8, y: 3, appart: true }, { x0: 3.55, x1: 4.8, z0: -5.1, z1: -1.8, y: 3, appart: true }, // appartement, une fois la porte ouverte
+  { x0: 1.7, x1: 2.8, z0: -3.62, z1: -3.18, y: 3, appart: true }, { x0: 2.7, x1: 4.8, z0: -3.62, z1: -1.8, y: 3, appart: true }, { x0: 3.55, x1: 4.8, z0: -5.1, z1: -1.8, y: 3, appart: true },
+  { x0: 4.15, x1: 4.65, z0: -6, z1: -5, y: 3, appart: true }, { x0: 2.8, x1: 5.7, z0: -6.75, z1: -5.85, y: 3, appart: true }, { x0: 3.25, x1: 4.4, z0: -7, z1: -5.85, y: 3, appart: true }, // appartement et chambre, une fois la porte ouverte
 ];
 
 export function creerRue(scene) {
@@ -96,8 +97,18 @@ export function creerRue(scene) {
   const lampe = std('#fff6d8', { emissive: '#fff1c4', emissiveIntensity: 1.6 }); for (const [x, y, z] of [[.8, 2.77, -1.8], [.8, 2.77, -6], [.8, 5.77, -2], [.8, 5.77, -5.4], [0, 5.77, -8.3]]) poser(g, new THREE.CylinderGeometry(.16, .16, .05, 20), lampe, x, y, z, false);
   const jour = std('#cfe6f5', { emissive: '#cfe6f5', emissiveIntensity: .7 }); pave(g, bandeau, -.68, .68, 3.9, 5.4, -.27, -.24, false); pave(g, jour, -.58, .58, 4, 5.3, -.29, -.26, false); pave(g, bandeau, -.03, .03, 4, 5.3, -.31, -.28, false);
   // Entrée de l'appartement, derrière la porte
-  const tapisserie = std('#d8c7a8', { emissive: '#d8c7a8', emissiveIntensity: .16 }); mur(tapisserie, 5.4, 5.5, 3, 5.8, -5.4, -1.4); mur(tapisserie, 2.4, 5.4, 3, 5.8, -5.5, -5.4); mur(tapisserie, 2.4, 5.4, 3, 5.8, -1.5, -1.4); pave(g, std('#a87b50', { roughness: .5 }), 2.25, 5.4, 2.98, 3.005, -5.4, -1.5, false);
+  const tapisserie = std('#d8c7a8', { emissive: '#d8c7a8', emissiveIntensity: .16 }); mur(tapisserie, 5.4, 5.5, 3, 5.8, -5.4, -1.4); mur(tapisserie, 2.4, 3.95, 3, 5.8, -5.5, -5.4); mur(tapisserie, 4.85, 6.7, 3, 5.8, -5.5, -5.4); mur(tapisserie, 3.94, 4.86, 5.1, 5.8, -5.499, -5.401); mur(tapisserie, 2.4, 5.4, 3, 5.8, -1.5, -1.4); pave(g, std('#a87b50', { roughness: .5 }), 2.25, 5.4, 2.98, 3.005, -5.4, -1.5, false);
   pave(g, bois, 5.05, 5.4, 3, 3.85, -4.3, -2.9); pave(g, std('#3f6d8c'), 5.36, 5.4, 4.3, 5, -4, -3.2, false); poser(g, new THREE.CylinderGeometry(.13, .2, .26, 20), lampe, 5.2, 4.15, -4.05, false); pave(g, metal, 5.18, 5.22, 3.85, 4.05, -4.07, -4.03, false);
+  // Chambre, au fond : lit, chevet, armoire, tapis et fenêtre
+  const papier = std('#b9c6cf', { emissive: '#b9c6cf', emissiveIntensity: .2 }), linge = std('#f1ede4'), couverture = std('#5d7f98');
+  mur(papier, 6.6, 6.7, 3, 5.8, -9.4, -5.5); mur(papier, 2.4, 2.45, 3, 5.8, -9.4, -5.5); pave(g, papier, 2.4, 6.7, 3, 5.8, -9.4, -9.34, false); for (const [a, b] of [[2.45, 3.95], [4.85, 6.6]]) pave(g, papier, a, b, 3, 5.8, -5.52, -5.5, false); pave(g, papier, 3.95, 4.85, 5.1, 5.8, -5.52, -5.5, false);
+  pave(g, std('#a87b50', { roughness: .5 }), 2.4, 6.6, 2.98, 3.005, -9.4, -5.4, false); pave(g, std('#a9575a'), 3, 4.6, 3.004, 3.02, -8.9, -6.5, false);
+  pave(g, bois, 4.72, 6.6, 3.05, 3.3, -8.75, -7.15); pave(g, linge, 4.76, 6.55, 3.3, 3.52, -8.7, -7.2); pave(g, couverture, 4.74, 5.8, 3.3, 3.56, -8.74, -7.16); pave(g, bois, 6.5, 6.6, 3, 4.05, -8.8, -7.1); for (const z of [-8.3, -7.6]) pave(g, std('#ffffff'), 6.05, 6.45, 3.52, 3.66, z - .28, z + .28);
+  pave(g, bois, 6.1, 6.58, 3, 3.5, -7, -6.55); pave(g, metal, 6.32, 6.36, 3.5, 3.7, -6.8, -6.76, false); poser(g, new THREE.CylinderGeometry(.1, .16, .2, 20), lampe, 6.34, 3.8, -6.78, false);
+  pave(g, std('#8d6b4e'), 2.46, 3.02, 3, 5.1, -9.2, -7.7); for (const z of [-8.52, -8.38]) pave(g, metal, 3.02, 3.05, 3.95, 4.2, z, z + .03, false);
+  pave(g, bandeau, 3.75, 5.05, 3.9, 5.3, -9.35, -9.31, false); pave(g, jour, 3.85, 4.95, 4, 5.2, -9.32, -9.29, false); pave(g, bandeau, 4.37, 4.43, 4, 5.2, -9.3, -9.27, false);
+  const seuil = []; for (const [a, b, c, d] of [[3.85, 3.95, 3, 5.2], [4.85, 4.95, 3, 5.2], [3.85, 4.95, 5.1, 5.2]]) for (const z of [-5.4, -5.54]) seuil.push(pave(g, bandeau, a, b, c, d, z, z + .04, false));
+  const porteChambre = new THREE.Group(); porteChambre.position.set(4.85, 3, -5.47); g.add(porteChambre); pave(porteChambre, bois, -.9, 0, .01, 2.09, -.025, .025); for (const s of [-1, 1]) poser(porteChambre, new THREE.SphereGeometry(.036, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), -.8, 1.02, s * .07, false);
   // La porte en surbrillance : elle pivote vers l'intérieur
   const vif = std('#ffd23e', { emissive: '#ffb400', emissiveIntensity: .9 }), battant = std('#8a5a38', { roughness: .55, emissive: '#ffb400', emissiveIntensity: 0 }), porte = new THREE.Group(); porte.position.set(2.32, 3, z0); g.add(porte);
   pave(porte, battant, -.03, .03, .01, 2.09, 0, P.l); for (const [b, h] of [[.3, .75], [1.2, 1.85]]) pave(porte, battant, -.045, .045, b, h, .17, .83); for (const s of [-1, 1]) poser(porte, new THREE.SphereGeometry(.038, 12, 8), std('#d9b45a', { roughness: .3, metalness: .7 }), s * .08, 1.02, .9, false);
@@ -106,5 +117,7 @@ export function creerRue(scene) {
   const sobre = bandeau;
   /** Surbrillance : k de 0 (éteinte) à 1. */
   const surligner = k => { battant.emissiveIntensity = .28 * k; vif.emissiveIntensity = .4 + 1.1 * k; anneau.visible = k > 0; for (const c of cadre) c.material = k > 0 ? vif : sobre; };
-  return { g, blocs, porte, surligner };
+  /** Même surbrillance pour l'entrée de la chambre. */
+  const chambre = k => { if (k > 0) vif.emissiveIntensity = .4 + 1.1 * k; for (const c of seuil) c.material = k > 0 ? vif : bandeau; };
+  return { g, blocs, porte, surligner, chambre, porteChambre };
 }
