@@ -377,6 +377,8 @@ export function creerMission(o) {
     if (plan === 'chambre') return vise(RX(etroit ? 2.75 : 2.7), 4.85, etroit ? -5.75 : -5.85, RX(etroit ? 4.3 : 4.2), 3.95, etroit ? -7.15 : -7.1);
     if (plan === 'arrestation') return vise(RX(5.1), 4.95, etroit ? -3.6 : -3.9, RX(3.35), 4.15, -2.2);
     if (plan === 'face') return vise(RX(etroit ? -1.9 : -.75), 4.85, PORTE.z - .1, RX(3), etroit ? 4.1 : 4.2, PORTE.z + .05);
+    if (!Number.isFinite(e?.x)) return; // pas encore placés (le voile tombe) : l'image reste où elle est
+    if (!Number.isFinite(recul + biaisY)) { recul = 1; biaisY = 0; }
     const s = Math.sin(r.lacet), c = Math.cos(r.lacet);
     if (un) { camera.position.set(e.x, e.y + 1.68, e.z); camera.rotation.set(-r.tangage, r.lacet, 0, 'YXZ'); e.m.visible = false; }
     else {
