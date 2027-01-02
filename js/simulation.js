@@ -186,9 +186,9 @@ const doigts = new Map();
 $('vue').addEventListener('pointerdown', e => {
   if (!jouable()) return;
   if (document.pointerLockElement) { if (etat === 'trajet' || document.body.classList.contains('cine')) passerScene(); else if (mission.actif) { if (!enCours) agir(); } /* souris capturée : le bouton Passer n'est pas accessible autrement */ else if (etat === 'carte') rendreCarte(); else if (peutConfirmer()) confirmer(); else tirer(); return; }
-  if (e.pointerType === 'mouse') verrouiller();
+  if (e.pointerType === 'mouse' && !mission.enquete()) verrouiller(); // pendant l'enquête, la souris reste libre pour montrer un indice
   try { $('vue').setPointerCapture(e.pointerId); } catch { /* sans gravité */ }
-  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, marche: e.pointerType !== 'mouse' && (reglages.gaucher ? e.clientX > innerWidth * .55 : e.clientX < innerWidth * .45) });
+  doigts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, marche: e.pointerType !== 'mouse' && (reglages.gaucher ? e.clientX > innerWidth * .55 : e.clientX < innerWidth * .45) });
 });
 $('vue').addEventListener('pointermove', e => {
   const d = doigts.get(e.pointerId); if (!d || document.pointerLockElement) return;
@@ -196,6 +196,7 @@ $('vue').addEventListener('pointermove', e => {
   else tourner(e.clientX - d.x, e.clientY - d.y, .005);
   d.x = e.clientX; d.y = e.clientY;
 });
+$('vue').addEventListener('pointerup', e => { const d = doigts.get(e.pointerId); if (d && jouable() && mission.enquete() && e.timeStamp - d.t0 < 450 && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 12) mission.toucher(e.clientX, e.clientY); });
 for (const n of ['pointerup', 'pointercancel']) $('vue').addEventListener(n, e => { if (doigts.get(e.pointerId)?.marche) stick.x = stick.y = 0; doigts.delete(e.pointerId); });
 $('action').onclick = () => agir();
 $('fond-carte').onclick = () => rendreCarte();
@@ -296,7 +297,7 @@ function descendreVolant() {
 function pasLaPlace() { volant.arret = false; dire('Vous', 'Pas la place de descendre ici : avance un peu.'); const j = jeton; setTimeout(() => { if (j === jeton && !passer) dire(); }, 2600); }
 $('conduire').onclick = () => { $('conduire').blur(); volant.actif ? quitterVolant() : prendreVolant(); };
 const mission = creerMission({
-  volant, commandes, seconde: () => seconde(),
+  volant, commandes, tactile, seconde: () => seconde(),
   scene, camera, patrouille, animer, voile: $('voile'), passer: $('passer-trajet'), MARCHE, sonRadio,
   replique: (...a) => replique(...a), dire: (...a) => dire(...a), get CORG() { return CORG; }, menottes: () => { for (const d of [0, .07, .14, .4, .47]) bruit(.03, 4200, .7, d); return creerEquipement('menottes'); }, pause: s => pause(s), choisir: (...a) => choisir(...a), erreur: (...a) => erreur(...a),
   places: () => places, moi: () => moi.m, premiere: () => premiere, regard: () => ({ lacet, tangage }), etat: e => { etat = e; }, taire: () => { passer?.(); dire(); },
@@ -1654,7 +1655,7 @@ function guider() {
   const texte = tuto !== null ? `${tuto + 1}/${TUTO.length}  ${TUTO[tuto][0]()}` : consigne(), q = $('consigne').firstElementChild;
   if (q.textContent !== texte) q.textContent = texte; $('consigne').hidden = !texte; $('passer-tuto').hidden = tuto === null;
   if (!enCours) yeuxPour = null; { const b = $('changer-vue'), v = parLesYeux(); if (b.getAttribute('aria-pressed') !== String(v)) { b.setAttribute('aria-pressed', v); b.setAttribute('aria-label', v ? 'Vue FPV. Passer en vue TPV' : 'Vue TPV. Passer en vue FPV'); } }
-  document.body.classList.toggle('mission', mission.actif); libellePasser.textContent = mission.actif ? 'Passer la scène' : 'Passer le trajet'; if (document.body.dataset.etat !== etat) document.body.dataset.etat = etat;
+  document.body.classList.toggle('mission', mission.actif); { const q = mission.enquete(); document.body.classList.toggle('enquete', q); if (q && document.pointerLockElement) document.exitPointerLock(); } libellePasser.textContent = mission.actif ? 'Passer la scène' : 'Passer le trajet'; if (document.body.dataset.etat !== etat) document.body.dataset.etat = etat;
 }
 
 /* ---------- Écrans : menu de la partie, réglages, bilan ---------- */

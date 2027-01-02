@@ -40,6 +40,13 @@ const CHERCHER = "Patrouille et cherche l'homme du signalement : mince, une tren
 const RECHERCHE = 70; // secondes de patrouille avant que la flèche montre l'homme recherché
 const INDICE = 22; // secondes de recherche avant que la flèche montre la caméra
 
+/** Appui ou couverture : ce que l'utilisateur peut montrer au chef. h : hauteur à l'écran (m) ; puis la question, le choix, sa phrase et la réponse du chef. */
+const INDICES = [
+  { id: 'victime', ...VICTIME, h: 1.8, constat: 'La victime attend devant chez elle.', choix: "Proposer au chef d'interroger la victime", dit: 'Chef, la victime est là. Tu peux aller l’interroger ?', oui: "Oui, j'y vais.", deja: 'La victime a déjà été interrogée.' },
+  { id: 'voisin', ...VOISIN, h: 1.9, constat: 'Un voisin est sur le pas de sa porte.', choix: "Proposer au chef d'interroger le voisin", dit: 'Chef, il y a un voisin. Il a peut-être vu quelque chose : tu peux aller l’interroger ?', oui: "Bonne idée, j'y vais.", deja: 'Le voisin a déjà été interrogé.' },
+  { id: 'camera', ...CAMERA, h: 4.95, constat: 'Une caméra filme la rue.', choix: 'Proposer au chef de demander les images de vidéosurveillance', dit: 'Chef, il y a une caméra sur ce poteau. On peut demander les images de vidéosurveillance ?', oui: 'Bien vu. Je les demande au CORG.', deja: 'Les images de vidéosurveillance sont déjà demandées.' },
+];
+
 export function creerCambriolage(K) {
   const { o, M } = K, X = v => LOTISSEMENT.x + v, Z = v => LOTISSEMENT.z + v; let decor = null, su = new Set(), camera = false, cherche = 0, face = null, chasse = false, vus = new Set(), controle = null, geste = 0, refus = 0, axe = null, carteVisible = false, sac = null, ouvre = 0, fers = null, mains = 0, remis = false; const A = new THREE.Vector3(), B = new THREE.Vector3();
   const lieu = { ...LOTISSEMENT, zones: ZONES_LOT, blocs: [], zmin: -1, dedans: () => false, ...CHAUSSEE_LOT, gens: [] }, FIXES = [...TEMOINS.map(t => t.lieu), { x: CAMERA.x, z: CAMERA.z }];
@@ -59,9 +66,36 @@ export function creerCambriolage(K) {
     const n = [Math.sin(cap), Math.cos(cap)], r = [Math.cos(cap), -Math.sin(cap)], P = [[loin, 0], [loin + 1.7, 1.9], [loin - .15, 1.45]];
     K.gens().forEach((e, i) => { const [a, b] = P[i]; e.vers = [[px + n[0] * a + r[0] * b, pz + n[1] * a + r[1] * b]]; e.garde = e.fige = e.auto = null; e.vise = i === 1 ? { x: px + n[0] * 30 + r[0] * 12, z: pz + n[1] * 30 + r[1] * 12 } : vise; });
   }
+  /** L'équipe rejoint la personne ou la caméra. De loin, le voile tombe le temps du trajet. */
+  async function rejoindre(plan, px, pz, cap, loin, vise) {
+    const aller = () => { K.plan(plan); placer(px, pz, cap, loin, vise); }; if (!K.gens().some(e => Math.hypot(e.x - px, e.z - pz) > 7.5)) { aller(); await enPlace(); return; }
+    for (const e of K.gens()) e.vers = []; await K.rideau(true, () => { aller(); for (const e of K.gens()) { const [x, z] = e.vers[0]; e.x = x + Math.sin(cap) * 2; e.z = z + Math.cos(cap) * 2; e.cap = cap + Math.PI; } }); await enPlace();
+  }
+  /* ---------- Appui ou couverture : on clique sur ce qui paraît utile, puis on le propose au chef ---------- */
+  const trouve = i => i.id === 'camera' ? camera : utiles(TEMOINS.find(t => t.id === i.id)), enquete = () => o.seconde() && M.phase === 'libre' && !chasse && !M.fini && !K.enRoute();
+  /** L'indice affiché à cet endroit de l'écran (pixels), s'il n'est pas caché par un mur. */
+  function viser(px, py) {
+    const c = o.camera; c.updateMatrixWorld(); let mieux = null;
+    for (const i of INDICES) {
+      const [bas, haut] = [.05, i.h].map((y, k) => { const v = (k ? B : A).set(X(i.x), y, Z(i.z)).project(c); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, z: v.z }; }); if (bas.z > 1 || haut.z > 1) continue;
+      const k = Math.max(0, Math.min(1, (py - haut.y) / ((bas.y - haut.y) || 1))), dx = Math.abs(px - haut.x - (bas.x - haut.x) * k), dy = Math.max(haut.y - py, py - bas.y, 0), large = Math.max(26, Math.abs(bas.y - haut.y) / i.h * .5); if (dx > large || dy > 22) continue;
+      A.copy(c.position); B.set(X(i.x), i.h * .85, Z(i.z)); const D = A.distanceTo(B); if ((1 - K.degager(A, B)) * D > 1.2) continue;
+      if (!mieux || dx + dy < mieux.d) mieux = { i, d: dx + dy };
+    }
+    return mieux?.i ?? null;
+  }
+  let avis = 0;
+  function remarquer(texte) { const n = ++avis; o.dire('Moi', texte); K.garder(o.pause(2.4)).then(() => { if (n === avis && M.phase === 'libre') o.dire(); }); }
+  function toucher(px, py) { if (!enquete()) return; const i = viser(px, py); if (!i) remarquer("Rien d'utile pour l'enquête à cet endroit."); else if (trouve(i)) remarquer(i.deja); else proposer(i); }
+  /** direct : la proposition vient du bouton, affiché tout près ; il n'y a plus rien à choisir. */
+  async function proposer(i, direct) {
+    avis++; K.phase('poste'); K.arret(); K.mot('Que proposes-tu au chef ?'); for (const e of K.gens()) { e.vers = []; e.garde = e.fige = e.auto = null; e.vise = { x: X(i.x), z: Z(i.z) }; }
+    if (!direct) { o.etat('dialogue'); const v = await K.garder(o.choisir('Moi', i.constat, [['proposer', i.choix], ['autre', 'Chercher autre chose']], true)); o.dire(); if (v !== 'proposer') { for (const e of K.gens()) e.vise = null; K.libre(); return; } o.etat('mission'); }
+    K.mot('Tu proposes une piste au chef.'); await K.dit('Moi', i.dit); await K.dit('Vous', i.oui); if (i.id === 'camera') regarder(true); else interroger(TEMOINS.find(t => t.id === i.id));
+  }
   const enPlace = () => { const d = K.temps(); return K.jusqua(() => K.gens().every(e => !e.vers.length) || K.temps() - d > 5); };
   async function interroger(t) {
-    K.phase('poste'); K.arret(); face = t; K.plan('entretien'); K.mot(`Le chef interroge ${t.article}.`); o.dire(); o.orienter(0); placer(X(t.lieu.x), Z(t.lieu.z), t.lieu.cap, 1.5, { x: X(t.lieu.x), z: Z(t.lieu.z) }); await enPlace();
+    K.phase('poste'); K.arret(); face = t; K.mot(`Le chef interroge ${t.article}.`); o.dire(); o.orienter(0); await rejoindre('entretien', X(t.lieu.x), Z(t.lieu.z), t.lieu.cap, 1.5, { x: X(t.lieu.x), z: Z(t.lieu.z) });
     if (!t.salue) { t.salue = true; await K.dit('Vous', t.bonjour); }
     for (;;) {
       const Q = reste(t).filter(q => !q.apres || su.has(q.apres)); if (!Q.length) break; let id = Q[0].id;
@@ -70,9 +104,9 @@ export function creerCambriolage(K) {
     }
     o.dire(); face = null; finir();
   }
-  async function regarder() {
-    K.phase('poste'); K.arret(); K.plan('camera'); K.mot('Une caméra est fixée sur le poteau.'); o.dire(); o.orienter(0); placer(X(CAMERA.x), Z(CAMERA.z), Math.PI, 2, { x: X(CAMERA.x), z: Z(CAMERA.z), baisse: -.8 }); await enPlace();
-    await K.dit('Vous', 'Une caméra est fixée sur ce poteau. Elle filme la rue, devant la maison cambriolée.'); o.sonRadio();
+  async function regarder(propose) {
+    K.phase('poste'); K.arret(); K.mot(propose ? 'Le chef demande les images de vidéosurveillance.' : 'Une caméra est fixée sur le poteau.'); o.dire(); o.orienter(0); await rejoindre('camera', X(CAMERA.x), Z(CAMERA.z), Math.PI, 2, { x: X(CAMERA.x), z: Z(CAMERA.z), baisse: -.8 });
+    if (!propose) await K.dit('Vous', 'Une caméra est fixée sur ce poteau. Elle filme la rue, devant la maison cambriolée.'); o.sonRadio();
     await K.dit('Vous', 'CORG de patrouille : une caméra filme la rue. Demandons les images depuis hier.'); await K.dit(o.CORG, 'Reçu patrouille. Nous demandons les images.'); camera = true; o.dire(); finir();
   }
   /** Retour à la marche, ou compte rendu quand tout est trouvé. */
@@ -151,15 +185,17 @@ export function creerCambriolage(K) {
   }
   const suivant = () => TEMOINS.find(t => !utiles(t));
   const histoire = {
-    lieu, devant: [[-1.2, 5.2], [.5, 5.3], [2.1, 5.2]], annonce: 'CORG à patrouille : cambriolage au 8 rue des Lilas. La victime vous attend devant chez elle.', route: 'Direction : 8 rue des Lilas.', arrivee: "C'est ici, au 8. Interrogeons la victime et le voisin.",
+    lieu, devant: [[-1.2, 5.2], [.5, 5.3], [2.1, 5.2]], annonce: 'CORG à patrouille : cambriolage au 8 rue des Lilas. La victime vous attend devant chez elle.', route: 'Direction : 8 rue des Lilas.', get arrivee() { return o.seconde() ? "C'est ici, au 8. Repérez ce qui peut être utile à l'enquête et dites-le-moi." : "C'est ici, au 8. Interrogeons la victime et le voisin."; }, enquete, toucher,
     preparer: () => { installer(); su = new Set(); camera = chasse = carteVisible = false; vus = new Set(); controle = axe = null; geste = refus = 0; ouvre = mains = 0; rendre(); fers?.removeFromParent(); fers = null; sac.porter(); for (const q of PASSANTS) { q.r = q.g = 0; for (const a of Object.values(q.m.userData.os)) a?.rotation?.set(0, 0, 0); } cherche = 0; face = null; for (const t of TEMOINS) t.salue = false; },
-    action: () => { const q = pres(); return passant() ? o.seconde() ? 'Laisser le chef contrôler cet homme' : 'Contrôler cet homme' : !q ? '' : q === 'camera' ? 'Regarder la caméra' : `${o.seconde() ? 'Laisser le chef interroger' : 'Interroger'} ${q.article}`; },
-    agir: () => { const q = pres(), h = passant(); if (h) { controler(h); return true; } if (!q) return false; if (q === 'camera') regarder(); else interroger(q); return true; },
+    action: () => { const q = pres(); return passant() ? o.seconde() ? 'Laisser le chef contrôler cet homme' : 'Contrôler cet homme' : !q ? '' : o.seconde() && !chasse ? INDICES.find(i => i.id === (q.id ?? q)).choix : q === 'camera' ? 'Regarder la caméra' : `${o.seconde() ? 'Laisser le chef interroger' : 'Interroger'} ${q.article}`; },
+    agir: () => { const q = pres(), h = passant(); if (h) { controler(h); return true; } if (!q) return false; if (enquete()) { proposer(INDICES.find(i => i.id === (q.id ?? q)), true); return true; } if (q === 'camera') regarder(); else interroger(q); return true; },
     auVolant: () => chasse && !M.fini ? PASSANTS.some(q => !vus.has(q.id) && loinDe(q) < 14) ? "Arrête-toi et descends pour contrôler quelqu'un." : cherche > 6 ? CHERCHER : '' : '',
-    etape: () => { if (chasse) { const q = PASSANTS.find(k => k.bon); return cherche > RECHERCHE && !M.fini ? { x: X(q.x), z: Z(q.z), nom: 'Homme recherché' } : null; } if (M.phase !== 'libre') return null; const t = suivant(); return t ? { x: X(t.lieu.x), z: Z(t.lieu.z + 1.4), nom: t.ou } : !camera && cherche > INDICE ? { x: X(CAMERA.x), z: Z(CAMERA.z - 1.6), nom: 'Caméra' } : null; },
-    consigne: () => { if (chasse) return passant() ? 'Correspond-il au signalement ?' : CHERCHER; const t = suivant(), q = pres(); return q === 'camera' ? 'Regarde la caméra, en haut du poteau.' : q && !utiles(q) ? `Interroge ${q.article}.` : t ? t.id === 'victime' ? 'Va interroger la victime, devant la maison cambriolée.' : 'Va interroger le voisin, sur le pas de sa porte.' : cherche > INDICE ? "Va voir la caméra, de l'autre côté de la rue." : 'Cherche un autre indice dans la rue.'; },
+    etape: () => { if (chasse) { const q = PASSANTS.find(k => k.bon); return cherche > RECHERCHE && !M.fini ? { x: X(q.x), z: Z(q.z), nom: 'Homme recherché' } : null; } if (M.phase !== 'libre' || o.seconde() && cherche < INDICE) return null; const t = suivant(); return t ? { x: X(t.lieu.x), z: Z(t.lieu.z + 1.4), nom: t.ou } : !camera && cherche > INDICE ? { x: X(CAMERA.x), z: Z(CAMERA.z - 1.6), nom: 'Caméra' } : null; },
+    consigne: () => { if (chasse) return passant() ? 'Correspond-il au signalement ?' : CHERCHER; const t = suivant(), q = pres();
+      if (o.seconde()) return cherche > INDICE ? t ? `Un indice : ${t.id === 'victime' ? 'quelqu’un attend devant la maison cambriolée' : 'quelqu’un se tient sur le pas de sa porte'}.` : 'Un indice : regarde de l’autre côté de la rue, en hauteur.' : `${o.tactile ? 'Touche' : 'Clique sur'} ce qui te paraît utile pour l'enquête (${INDICES.filter(trouve).length} sur ${INDICES.length}).`;
+      return q === 'camera' ? 'Regarde la caméra, en haut du poteau.' : q && !utiles(q) ? `Interroge ${q.article}.` : t ? t.id === 'victime' ? 'Va interroger la victime, devant la maison cambriolée.' : 'Va interroger le voisin, sur le pas de sa porte.' : cherche > INDICE ? "Va voir la caméra, de l'autre côté de la rue." : 'Cherche un autre indice dans la rue.'; },
     avancer: (dt, t) => {
-      if (M.phase === 'libre' && !M.fini && TEMOINS.every(utiles) && !camera || chasse && ['libre', 'volant'].includes(M.phase) && !M.fini) cherche += dt; if (chasse) promener(dt, t); decor.led.emissiveIntensity = Math.sin(t * 3) > 0 ? 2.4 : .3;
+      if (M.phase === 'libre' && !M.fini && (TEMOINS.every(utiles) || o.seconde()) && !camera || o.seconde() && M.phase === 'libre' && !M.fini && !chasse && !complet() || chasse && ['libre', 'volant'].includes(M.phase) && !M.fini) cherche += dt; if (chasse) promener(dt, t); decor.led.emissiveIntensity = Math.sin(t * 3) > 0 ? 2.4 : .3;
       for (const q of TEMOINS) { // ils attendent sans parler, et regardent le gendarme qui approche
         const e = K.gens()[0], p = face === q && e ? e : M.p, d = Math.hypot(p.x - X(q.lieu.x), p.z - Z(q.lieu.z)), vers = Math.atan2(p.x - X(q.lieu.x), p.z - Z(q.lieu.z)), de = angle(vers - q.lieu.cap), but = d < 9 ? q.lieu.cap + Math.max(-.9, Math.min(.9, de)) : q.lieu.cap; q.cap += angle(but - q.cap) * (1 - Math.exp(-3 * dt)); q.m.rotation.y = q.cap; K.animer(q.m, 0, dt, t);
         const u = q.m.userData.os, parle = face === q ? 1 : 0; q.k = (q.k ?? 0) + (parle - (q.k ?? 0)) * (1 - Math.exp(-4 * dt)); const k = q.k;

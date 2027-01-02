@@ -217,7 +217,8 @@ export function creerMission(o) {
   M.conduire = () => { if (!M.peutConduire()) return; o.dire(); trace = []; M.phase = 'volant'; plan = null; for (const e of eux) { e.file = false; e.s = 0; e.fige = null; } o.volant.monter(eux, prise ? prise.cote ?? 1 : 0, terrain()); o.sonPorte(); o.orienter(angle(patrouille.cap - Math.PI)); };
   M.quitterVolant = () => { const P = o.volant.descendre(); if (!P) return false; eux.forEach((e, i) => { enScene(e, P[i].x, 0, P[i].z, P[i].cap); e.siege = SIEGES[i]; }); o.sonPorte(); M.phase = 'libre'; vx = vz = vitesse = 0; recul = 1; reprendreFile(); return true; };
   M.surLeVolant = auVolant;
-  Object.assign(K, { emmener, rideau, enRoute: () => !!escorte || transport, attendre, sol: (x, z) => solA(x, z, 0), garder, jusqua, dit, animer, libre: () => { o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); } }); const casse = creerCambriolage(K), CASSE = casse.histoire;
+  M.enquete = () => M.actif && !!H?.enquete?.(); M.toucher = (x, y) => H?.toucher?.(x, y);
+  Object.assign(K, { emmener, degager: (a, b) => degager(a, b), rideau, enRoute: () => !!escorte || transport, attendre, sol: (x, z) => solA(x, z, 0), garder, jusqua, dit, animer, libre: () => { o.etat('mission'); M.phase = 'libre'; plan = null; reprendreFile(); } }); const casse = creerCambriolage(K), CASSE = casse.histoire;
   async function changerDeRue() { // au bout de la rue : la voiture arrive dans celle de la brigade
     M.phase = 'passage'; mot = 'Direction : la brigade.'; const v = Math.max(6, patrouille.vitesse); await rideau(true, () => { L = LBRIGADE; patrouille.poser(BRIGADE.x + 50, BRIGADE.z + 8.7, -Math.PI / 2); patrouille.vitesse = v; M.p.set(patrouille.x, 0, patrouille.z); o.volant.terrain(terrain()); o.orienter(angle(patrouille.cap - Math.PI)); }); M.phase = 'volant';
   }
