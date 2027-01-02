@@ -4,10 +4,13 @@ import * as THREE from 'three';
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), doux = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); }, amorti = (a, b, v, dt) => a + (b - a) * (1 - Math.exp(-v * dt));
 /** Sièges, dans l'ordre des places (chef, couverture, appui). x : + vers la gauche ; pied : point au sol devant la portière. */
 export const SIEGES = [{ x: -.4, z: -.03, pied: [-1.45, .25] }, { x: .4, z: -.03, volant: true, pied: [1.45, .25] }, { x: -.4, z: -.92, pied: [-1.45, -.85] }];
+/** Banquette arrière, à côté de la personne menottée (assise du côté cote) : celui qui lui a passé les menottes la tient. */
+export const siegeGarde = cote => ({ ...SIEGES[2], x: -cote * .4, tient: cote });
 /** Pose assise ; e : { m, siege }. */
 export function asseoir(e, animer, dt, t) {
   const o = e.m.userData.os, s = e.siege; animer(e.m, 0, dt, t); o.corps.rotation.x = -.1;
   for (const [n, c] of [['G', 1], ['D', -1]]) { o['jambe' + n].rotation.set(-1.42, 0, c * .07); o['genou' + n].rotation.x = .75; o['bras' + n].rotation.set(s.volant ? -.92 : -.45, 0, c * .06); o['coude' + n].rotation.x = s.volant ? -.62 : -.85; }
+  if (s.tient) { const n = s.tient > 0 ? 'G' : 'D'; o['bras' + n].rotation.set(-.5, 0, s.tient * .5); o['coude' + n].rotation.set(-.35, 0, s.tient * .35); o.tete.rotation.y = s.tient * (.6 + Math.sin(t * .6) * .15); return; } // une main sur son bras, le regard vers elle
   o.tete.rotation.y = s.volant ? Math.sin(t * .7) * .08 : Math.sin(t * .6 + s.z * 3) * .45;
 }
 /** Sort un personnage de la voiture. */

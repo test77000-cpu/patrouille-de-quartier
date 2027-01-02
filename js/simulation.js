@@ -269,7 +269,7 @@ function arriver(naturel, retour = false) {
 const volant = creerVolant({ patrouille, scene, camera, animer, premiere: () => premiere, regard: () => ({ lacet, tangage }), choc: k => { bruit(.18, 110, 1.6 * k + .4); bruit(.08, 900, .7 * k); } });
 /** Commandes au volant ; la caméra revient derrière la voiture quand on ne tourne plus le regard. */
 function commandes(dt, cap) {
-  const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0; const but = angle(cap - Math.PI); if (premiere || performance.now() - regardLibre > 900) { lacet = refCap = angle(lacet + angle(but - lacet) * (1 - Math.exp(-(premiere ? 14 : 3.2) * dt))); tangage += ((premiere ? 0 : .1) - tangage) * (1 - Math.exp(-3 * dt)); }
+  const k = (...c) => c.some(i => touches.has(i)) ? 1 : 0; const but = angle(cap - Math.PI); if (premiere && !volant.passager() || performance.now() - regardLibre > 900) { lacet = refCap = angle(lacet + angle(but - lacet) * (1 - Math.exp(-(premiere ? 14 : 3.2) * dt))); tangage += ((premiere ? 0 : .1) - tangage) * (1 - Math.exp(-3 * dt)); }
   return { x: Math.max(-1, Math.min(1, k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft') + stick.x)), y: Math.max(-1, Math.min(1, k('KeyS', 'ArrowDown', 'Space') - k('KeyW', 'ArrowUp') + stick.y)) };
 }
 const passagerAssis = () => gens.find(h => h.statut === 'assis');
@@ -280,12 +280,12 @@ const LIBRE_PLACE = (x, z) => x > LIMITE.x0 + .5 && x < LIMITE.x1 - .5 && z > LI
 function prendreVolant() {
   if (!peutPrendreVolant()) return; if (mission.actif) { mission.conduire(); return; }
   fermerArmes(); prendre(null); if (tuto !== null) finirTuto(); dire(); voulu = vueAuto = derriere = dispositif = null; conduite = { ...REPOS }; $('replacer').hidden = true; etat = 'volant';
-  const fixes = obstacles.filter(o => !patrouille.ronds.includes(o)); volant.monter(places.map(q => ({ m: q.m, joue: q.m === moi.m })), passagerAssis()?.siegeArriere ?? 0, { gene: geneDe(LIMITE, fixes), libre: LIBRE_PLACE, pietons: () => gens.filter(h => !h.siege && h.statut !== 'parti' && h.statut !== 'assis'), max: 9 });
+  const fixes = obstacles.filter(o => !patrouille.ronds.includes(o)); volant.monter(places.map(q => ({ m: q.m, joue: q.m === moi.m })), 0, { gene: geneDe(LIMITE, fixes), libre: LIBRE_PLACE, pietons: () => gens.filter(h => !h.siege && h.statut !== 'parti' && h.statut !== 'assis'), max: 9 });
   lacet = refCap = angle(patrouille.cap - Math.PI); bruit(.16, 170, 1);
 }
 /** La voiture s'arrête, puis tout le monde descend. */
 function quitterVolant() {
-  if (!volant.actif) return; volant.arret = true;
+  if (!volant.actif || mission.actif && !mission.surLeVolant()) return; volant.arret = true;
 }
 function descendreVolant() {
   if (!volant.arret || Math.abs(patrouille.vitesse) > .01) return;
@@ -413,7 +413,7 @@ function choisir(qui, question, options, pourTous = false) {
 }
 function agir() {
   if (etat === 'carte') rendreCarte(); else if (etat === 'erreur') fermerErreur?.();
-  else if (passer) passer(); else if (mission.actif) mission.agir(); else if (etat === 'jeu' && auSol()) interpeller(); else if (etat === 'jeu' && aEmbarquer()) faireMonter(); else if (peutConfirmer()) confirmer(); else if (!cible && peutEmmener()) emmener(); else if (etat === 'jeu' && cible && !(cible.menace && role === 'couverture')) { if (!cible.menace) demander(cible); else if (arme === 'taser') tirer(); else if (seconde()) prendre('taser'); else ordonnerTir(cible); }
+  else if (passer) passer(); else if (mission.actif) mission.agir(); else if (etat === 'jeu' && auSol()) interpeller(); else if (etat === 'jeu' && aEmbarquer()) faireMonter(); else if (peutConfirmer()) confirmer(); else if (etat === 'jeu' && cible && !(cible.menace && role === 'couverture')) { if (!cible.menace) demander(cible); else if (arme === 'taser') tirer(); else if (seconde()) prendre('taser'); else ordonnerTir(cible); }
 }
 let fermerErreur = null;
 function erreur(texte, lieu) {
@@ -779,15 +779,12 @@ async function embarquer(g = aEmbarquer()) {
   for (let i = 0; i < 80 && g.reste > .15; i++) await pause(.1); await pause(.5);
   bruit(.12, 300, .8); h.pied = { x: h.x, z: h.z, cap: h.m.rotation.y }; h.tLeve = 0; h.siegeArriere = patrouille.passagers.length ? -patrouille.passagers[0].siegeArriere : cote; h.statut = 'monte'; g.tient = null; await pause(1.2);
   patrouille.passagers.push(h); h.statut = 'assis'; h.fers.visible = false; patrouille.m.add(h.m); h.m.rotation.set(0, 0, 0); h.m.position.set(h.siegeArriere * .4, .6 - (h.m.userData.hanche ?? .9), -.8); h.m.visible = !!h.m.userData.hanche; bruit(.16, 170, 1);
-  await pause(.5); g.mission = null; quitterVueGenerale(0); etat = 'jeu'; enCours = null; await proposerBrigade();
+  await pause(.5); g.mission = null; quitterVueGenerale(0); etat = 'jeu'; enCours = null; await versBrigade();
 }
-/** Une personne interpellée est dans la voiture : on propose de l'emmener tout de suite à la brigade, quel que soit le rôle joué. */
-async function proposerBrigade() {
-  etat = 'dialogue'; const reste = gens.some(g => !g.fait), v = await choisir('Gendarme', "La personne est installée dans la voiture. On l'emmène à la brigade ?", [['oui', "L'emmener à la brigade"], ['non', reste ? "Finir d'abord les contrôles" : 'Pas tout de suite']], true);
-  dire(); etat = 'jeu'; if (v === 'oui') emmener();
+/** Une personne interpellée est dans la voiture : l'appui la tient, donc toute la patrouille part à la brigade. */
+async function versBrigade() {
+  etat = 'dialogue'; await replique(role === 'appui' ? 'Moi' : 'Gendarme', "Je m'assieds à côté de la personne et je la tiens. On l'emmène à la brigade."); dire(); etat = 'jeu'; emmener();
 }
-/** Le bouton revient ensuite près de la voiture, ou partout quand les contrôles sont finis. */
-const peutEmmener = () => !mission.actif && !!passagerAssis() && tranquille() && (!prochain() || Math.hypot(patrouille.x - moi.p.x, patrouille.z - moi.p.z) < 5);
 /** La voiture roule jusqu'à la brigade ; s'il reste des contrôles, la patrouille revient ensuite sur la place. */
 function emmener() {
   for (const h of gens) if (h.statut === 'assis') h.bilan += ', conduite à la brigade'; const reste = gens.some(g => !g.fait); if (!reste) bilanVu = true;
@@ -1359,7 +1356,7 @@ function vivre(dt, t) {
   { const etait = depart.etat, autres = [...gens.filter(h => !h.siege && h.statut !== 'parti'), { x: patrouille.x, z: patrouille.z }];
     if (etait === 'attend' || etait === 'vient') { if (!mission.actif && etat !== 'trajet' && etat !== 'menu') { depart.venir(dt, (etat === 'jeu' || etat === 'volant') && !!prochain()?.siege, moi.p, [...equipe().filter(p => p !== moi.p), ...autres]); } }
     else depart.avancer(dt, [joueur.p, ...collegues.map(g => g.avant), ...autres]); if (etait !== 'garee') for (const h of membres('voiture')) { h.x = depart.x + Math.cos(depart.cap) * h.siege * .4; h.z = depart.z - Math.sin(depart.cap) * h.siege * .4; } }
-  const conf = !cible && peutConfirmer(), brigade = !cible && !conf && peutEmmener(); if (brigade) $('action').lastElementChild.textContent = 'Emmener la personne à la brigade'; $('action').hidden = !conf && !brigade && (!cible || cible.menace && (arme === 'taser' || role === 'couverture' || riposte.h === cible)); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
+  const conf = !cible && peutConfirmer(); $('action').hidden = !conf && (!cible || cible.menace && (arme === 'taser' || role === 'couverture' || riposte.h === cible)); if (conf) $('action').lastElementChild.textContent = role === 'appui' ? 'Appui en place' : 'Couverture en place'; $('hud').classList.toggle('controle', !!enCours);
   if (cible) $('action').lastElementChild.textContent = cible.menace ? role === 'chef' ? 'Ordre à l\'appui : Taser' : 'Sortir le Taser' : cible.siege === 1 ? 'Contrôler le conducteur' : cible.siege === -1 ? 'Contrôler le passager' : "Demander la carte d'identité";
   cadreArrivee.visible = enPartie() && !mission.actif && ['attend', 'vient'].includes(depart.etat) && !!prochain()?.siege;
   for (const m of marques) m.visible = enPartie() && !seconde() && depart.etat === 'garee' && !tenue && !gens.find(h => h.siege === m.userData.siege).fait && Math.hypot(joueur.p.x - VOITURE.x, joueur.p.z - VOITURE.z) < 16;
@@ -1631,7 +1628,7 @@ $('passer-tuto').onclick = () => { finirTuto(); $('passer-tuto').blur(); };
 function consigne() {
   const chef = role === 'chef', appui = role === 'appui';
   if (etat === 'trajet') return trajet.phase === 'pied' ? 'Vous descendez de voiture.' : 'Ta patrouille se rend place de la Cité Soleil.';
-  if (volant.actif) { const m = mission.actif && mission.consigne(); if (volant.coince > .9) return tactile ? 'Obstacle devant : tire ton pouce vers le bas pour reculer.' : 'Obstacle devant : recule avec S.'; return m || (tactile ? 'Ton pouce fait avancer, tourner, freiner et reculer la voiture.' : 'Z : avancer. S : freiner, reculer. Q et D : tourner.'); }
+  if (volant.actif) { const m = mission.actif && mission.consigne(); if (volant.coince > .9 && !volant.passager()) return tactile ? 'Obstacle devant : tire ton pouce vers le bas pour reculer.' : 'Obstacle devant : recule avec S.'; return m || (tactile ? 'Ton pouce fait avancer, tourner, freiner et reculer la voiture.' : 'Z : avancer. S : freiner, reculer. Q et D : tourner.'); }
   if (mission.actif) return repondre ? 'Choisis ta réponse.' : mission.consigne();
   if (etat === 'interpellation') return 'Interpellation en cours.';
   if (enCours) return repondre ? 'Choisis ta réponse.' : seconde() ? 'Le chef mène le contrôle : garde ta place.' : zoom ? 'Attention, un couteau !' : 'Contrôle en cours.';
@@ -1647,7 +1644,7 @@ function consigne() {
   if (marcheAuto) return 'Les gendarmes rejoignent leur place.';
   if (cible) return cible.siege === 1 ? 'Contrôle le conducteur.' : cible.siege === -1 ? 'Contrôle le passager.' : "Demande la carte d'identité.";
   const suite = prochain(); if (suite?.siege) return pasEncoreLa(suite) ? depart.gene ? 'Écarte-toi pour laisser la voiture se garer.' : "Une voiture arrive. Attends qu'elle se gare." : suite.siege > 0 ? 'Va contrôler le conducteur.' : 'Va contrôler le passager.';
-  return prochain() ? "Suis la flèche jusqu'au prochain contrôle." : passagerAssis() ? 'Emmène la personne à la brigade.' : 'Tous les contrôles sont faits.';
+  return prochain() ? "Suis la flèche jusqu'au prochain contrôle." : 'Tous les contrôles sont faits.';
 }
 function guider() {
   if (tuto !== null) { if (enCours || gens.some(h => h.menace)) tuto = TUTO.length; else while (tuto < TUTO.length && (TUTO[tuto][1]() || tuto < 2 && approcheFaite())) tuto++; if (tuto >= TUTO.length) finirTuto(); }

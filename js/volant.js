@@ -1,5 +1,5 @@
 // Conduite : la patrouille monte dans sa voiture, le joueur prend le volant, puis tout le monde redescend.
-import { SIEGES, asseoir, lever } from './trajet.js';
+import { SIEGES, siegeGarde, asseoir, lever } from './trajet.js';
 
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), amorti = (a, b, v, dt) => a + (b - a) * (1 - Math.exp(-v * dt));
 const EMPATTEMENT = 2.7, ESSIEU = 1.35, BRAQUAGE = .58, PORTEE = 2.9;
@@ -9,17 +9,19 @@ export function creerVolant({ patrouille, scene, camera, animer, premiere, regar
   const V = { actif: false, arret: false, coince: 0 }; let eux = [], lieu = null, braque = 0, heurt = 0;
   /** Le joueur est-il assez près de la voiture pour y monter ? */
   V.pres = p => { const s = Math.sin(patrouille.cap), c = Math.cos(patrouille.cap), X = p.x - patrouille.x, Z = p.z - patrouille.z, l = X * c - Z * s, a = X * s + Z * c; return Math.hypot(Math.max(0, Math.abs(l) - .9), Math.max(0, Math.abs(a) - 2.2)) < PORTEE - .9; };
-  /** gens : { m, joue } dans l'ordre chef, couverture, appui. captif : côté de la personne assise à l'arrière (0 : personne).
+  /** gens : { m, joue } dans l'ordre chef, couverture, appui. captif : côté de la personne assise à l'arrière (0 : personne) ; l'appui, qui l'a menottée, la tient et ne conduit jamais.
       terrain : { gene(x, z, r) -> profondeur du choc (0 : libre), libre(x, z) -> peut-on y descendre ?, pietons() -> [{ x, z }], max }. */
   V.monter = (gens, captif, terrain) => {
     eux = gens; lieu = terrain; braque = heurt = 0; V.actif = true; V.arret = false; V.coince = 0; const S = SIEGES.map(s => ({ ...s })), j = gens.findIndex(e => e.joue);
-    if (captif) S[2] = { ...S[2], x: -captif * .4 }; [S[1], S[j]] = [S[j], S[1]]; // le joueur conduit ; celui qui tenait le volant prend sa place
+    if (captif) S[2] = siegeGarde(captif); if (!S[j].tient) [S[1], S[j]] = [S[j], S[1]]; // le joueur conduit ; celui qui tenait le volant prend sa place
     eux.forEach((e, i) => { const u = e.m.userData; e.siege = S[i]; patrouille.m.add(e.m); u.assis = true; u.couche = 0; e.m.visible = true; e.m.position.set(S[i].x, u.hanche ? .67 - u.hanche : -.3, S[i].z); e.m.rotation.set(0, 0, 0); });
     Object.assign(patrouille, { etat: 'volant', calme: true, vitesse: 0 });
   };
-  /** On incarne un autre gendarme en roulant : il prend le volant, celui qui conduisait prend son siège. */
+  /** Le joueur tient la personne menottée à l'arrière : un collègue conduit. */
+  V.passager = () => V.actif && !!eux.find(e => e.joue)?.siege.tient;
+  /** On incarne un autre gendarme en roulant : il prend le volant, celui qui conduisait prend son siège. Celui qui tient quelqu'un reste à l'arrière. */
   V.incarner = m => {
-    const a = eux.find(e => e.siege.volant), b = eux.find(e => e.m === m); for (const e of eux) { e.joue = e === b; e.m.visible = true; } [a.siege, b.siege] = [b.siege, a.siege];
+    const a = eux.find(e => e.siege.volant), b = eux.find(e => e.m === m); for (const e of eux) { e.joue = e === b; e.m.visible = true; } if (b.siege.tient) return; [a.siege, b.siege] = [b.siege, a.siege];
     for (const e of [a, b]) { e.m.position.x = e.siege.x; e.m.position.z = e.siege.z; }
   };
   V.terrain = t => { lieu = t; };
@@ -36,7 +38,7 @@ export function creerVolant({ patrouille, scene, camera, animer, premiere, regar
     if (apres > 0 && apres >= avant && v) { if (Math.abs(v) > 1.2 && !heurt) { choc(Math.min(1, Math.abs(v) / 8)); heurt = .5; } v = Math.abs(v) > 1 ? -v * .22 : 0; } else P.poser(nx, nz, cap);
     V.coince = y < -.3 && Math.abs(v) < .4 ? V.coince + dt : Math.max(0, V.coince - 3 * dt); V.coince = Math.min(V.coince, 2);
     P.vitesse = v; P.m.userData.rouler?.(v * dt, braque); for (const e of eux) asseoir(e, animer, dt, t);
-    const moi = eux.find(e => e.joue), o = moi.m.userData.os; o.brasG.rotation.x += braque * .35; o.brasD.rotation.x -= braque * .35; o.tete.rotation.y = braque * .7; // les mains suivent le volant
+    const o = eux.find(e => e.siege.volant).m.userData.os; o.brasG.rotation.x += braque * .35; o.brasD.rotation.x -= braque * .35; o.tete.rotation.y = braque * .7; // les mains suivent le volant
   };
   /** Fait descendre tout le monde. Renvoie [{ x, z, cap }, …], ou null s'il n'y a pas la place. */
   V.descendre = () => {
@@ -53,7 +55,7 @@ export function creerVolant({ patrouille, scene, camera, animer, premiere, regar
   V.cadrer = degager => {
     const etroit = innerWidth < innerHeight, un = premiere(), f = etroit ? 74 : un ? 70 : 62, r = regard(), P = patrouille; if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } if (camera.view?.enabled) camera.clearViewOffset();
     const moi = eux.find(e => e.joue); moi.m.visible = !un;
-    if (un) { const s = Math.sin(P.cap), c = Math.cos(P.cap), l = moi.siege.x, z = moi.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, r.lacet, 0, 'YXZ'); return; }
+    if (un) { const s = Math.sin(P.cap), c = Math.cos(P.cap), l = moi.siege.x, z = moi.siege.z + .1; camera.position.set(P.x + l * c + z * s, 1.42, P.z - l * s + z * c); camera.rotation.set(-r.tangage, r.lacet + (moi.siege.tient ?? 0) * .5, 0, 'YXZ'); return; } // à l'arrière, on est un peu tourné vers la personne menottée
     const d = etroit ? 9 : 7.2, tg = Math.max(.02, r.tangage + .12), h = Math.cos(tg), A = { x: P.x, y: 1.5, z: P.z }, C = { x: P.x + Math.sin(r.lacet) * d * h, y: 1.5 + Math.sin(tg) * d + .35, z: P.z + Math.cos(r.lacet) * d * h }, k = degager ? Math.max(.45, degager(A, C)) : 1;
     camera.position.set(A.x + (C.x - A.x) * k, A.y + (C.y - A.y) * k, A.z + (C.z - A.z) * k); camera.rotation.set(-tg, r.lacet, 0, 'YXZ');
   };
